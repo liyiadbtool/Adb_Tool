@@ -126,10 +126,12 @@ function runAll(){
   ok('★ pageIn 的位移已删除', !/@keyframes pageIn/.test(css));
   ok('★ 无 translateY(4px) 的页面动画',
      !/\.page\{[^}]*translateY/.test(css));
-  // 第 20 批：auto-fit 会因 15px 滚动条在阈值处跳列，改成**固定两列**
-  ok('★ diag-scroll 用固定两列 Grid',
-     /\.diag-scroll\{[^}]*grid-template-columns:repeat\(2,/.test(css),
-     'grid repeat(2)');
+  /* 2026-11-29（用户要求）：Grid 换**两列瀑布流**。
+     Grid 每行高度由该行最高卡决定，本机卡下面会留一大片空白；
+     多列布局按列平衡高度，卡片紧跟。分栏放在 .diag-cols（外层只负责滚动）。 */
+  ok('★ 诊断页两列瀑布流（.diag-cols column-count:2）',
+     /\.diag-cols\{[^}]*column-count:2/.test(css),
+     'column-count:2');
   // 只查**属性声明**，注释里提到这个词不算（注释是在解释历史）
   ok('★ diag-card 不再用 calc(50% - 6px)',
      !/width\s*:\s*calc\(50% ?- ?6px\)/.test(css));

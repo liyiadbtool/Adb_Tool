@@ -214,9 +214,11 @@ function runAll(){
   try { diagJumpTo('pc'); jumped = true; } catch(e){}
   ok('汇总条可点击跳转', jumped);
 
-  /* ============ B2：空值 — ============ */
+  /* ============ B2：空值 ============
+     2026-11-29（用户要求）：取不到的项**直接不显示**，不再留一排"—"。
+     所以这里断言反过来：容器里没有"→"占位行，也没有"读取失败"。 */
   var pcBox = document.getElementById('diag-rows-pc');
-  ok('空值显示 —（不是"读取失败"）', pcBox.textContent.indexOf('—') >= 0,
+  ok('空值行不渲染（取不到就不显示）', pcBox.textContent.indexOf('—') < 0,
      pcBox.textContent.slice(0,100));
   ok('不出现"读取失败"字样', pcBox.textContent.indexOf('读取失败') < 0);
 
@@ -245,11 +247,12 @@ function runAll(){
      carBox.querySelectorAll('.diag-group').length);
 
   /* ============ B6：复制 Markdown / JSON ============ */
-  var fmt = document.getElementById('diag-fmt');
-  ok('复制格式选择器存在', !!fmt);
+  /* 2026-11-29：格式下拉已按用户要求删除，改由 window.__diagFmt 注入，
+     这样 Markdown / JSON 的实现仍被覆盖到。 */
+  ok('复制格式下拉已移除', !document.getElementById('diag-fmt'));
 
   copied = null;
-  fmt.value = 'md';
+  window.__diagFmt = 'md';
   diagCopySection('pc');
   ok('Markdown 复制含表格头', copied && copied.indexOf('| 项 | 值 |') >= 0,
      copied ? copied.slice(0,80) : 'null');
@@ -257,14 +260,14 @@ function runAll(){
      copied ? copied.slice(0,120) : 'null');
 
   copied = null;
-  fmt.value = 'json';
+  window.__diagFmt = 'json';
   diagCopySection('pc');
   var jok = false;
   try { var jo = JSON.parse(copied); jok = !!jo['本机信息']; } catch(e){}
   ok('JSON 复制可解析且含"本机信息"', jok, copied ? copied.slice(0,80) : 'null');
 
   copied = null;
-  fmt.value = 'text';
+  window.__diagFmt = 'text';
   diagCopyAll();
   ok('纯文本全量复制有内容', !!copied && copied.length > 50, copied ? copied.length : 0);
   ok('纯文本含"连接状态"', copied && copied.indexOf('连接状态') >= 0);

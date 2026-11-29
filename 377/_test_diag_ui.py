@@ -123,23 +123,49 @@ setTimeout(function(){
      所以这里断言"**不再**是 --wide"。 */
   ok('本机信息卡不再通栏（恢复两列）',
      !card.classList.contains('diag-card--wide'));
+  /* 2026-11-29（用户要求：两列每列三个 + 空白自适应）
+     布局从 Grid 换成"两列瀑布流"：
+       · 分栏在 .diag-cols 上（外层 .diag-scroll 只负责滚动）
+       · 卡内不再分两小列（卡片本身已是半宽），所以 #diag-rows-pc 是普通块
+       · 所有卡等宽（不再有 --wide 通栏） */
   var rowBox = document.getElementById('diag-rows-pc');
-  ok('本机行容器是两列网格',
-     getComputedStyle(rowBox).display === 'grid', getComputedStyle(rowBox).display);
+  ok('本机行容器为单列（卡内不再分两小列）',
+     getComputedStyle(rowBox).display !== 'grid',
+     getComputedStyle(rowBox).display);
 
-  var gridCols = getComputedStyle(rowBox).gridTemplateColumns;
-  ok('宽屏下网格为 2 列', (gridCols.match(/px/g)||[]).length === 2, gridCols);
+  var cols = document.querySelector('#diag-scroll .diag-cols');
+  ok('诊断页分栏容器存在（.diag-cols）', !!cols);
+  ok('宽屏下为 2 列',
+     cols && getComputedStyle(cols).columnCount === '2',
+     cols ? getComputedStyle(cols).columnCount : 'no-node');
 
-  /* 2026-11-29：连接状态卡仍占整行（它是"通不通"的总览），
-     而本机/车机信息卡改为两列并排 —— 所以两者**不再**同宽。
-     这里断言"通栏卡明显更宽 + 信息卡约半宽"。 */
   var adbCard = document.getElementById('diag-card-adb');
-  ok('连接状态卡占整行', adbCard.classList.contains('diag-card--wide'));
+  ok('连接状态卡不再通栏（与其它卡等宽）',
+     !adbCard.classList.contains('diag-card--wide'));
   var adbW = adbCard.getBoundingClientRect().width;
   var pcW = card.getBoundingClientRect().width;
-  ok('连接状态卡通栏、本机卡两列（不再同宽）',
-     adbW > pcW * 1.5,
+  ok('所有卡片等宽（两列等分）',
+     Math.abs(adbW - pcW) < 2,
      'adbW=' + Math.round(adbW) + ' pcW=' + Math.round(pcW));
+
+  /* 用户明确要求：两列 × 每列 3 个。6 个块 → 左 3 右 3 */
+  var blocks = document.querySelectorAll('#diag-scroll .diag-cols > *');
+  var leftCount = 0, rightCount = 0;
+  if (blocks.length){
+    var mid = blocks[0].getBoundingClientRect().left + 1;
+    var secondColLeft = null;
+    for (var bi = 0; bi < blocks.length; bi++){
+      var bl = blocks[bi].getBoundingClientRect().left;
+      if (secondColLeft === null && Math.abs(bl - mid) > 20) secondColLeft = bl;
+    }
+    for (var bj = 0; bj < blocks.length; bj++){
+      var l2 = blocks[bj].getBoundingClientRect().left;
+      if (secondColLeft !== null && Math.abs(l2 - secondColLeft) < 2) rightCount++; else leftCount++;
+    }
+  }
+  ok('诊断页共 6 个块、两列各 3 个',
+     blocks.length === 6 && leftCount === 3 && rightCount === 3,
+     'blocks=' + blocks.length + ' L=' + leftCount + ' R=' + rightCount);
 
   /* ---- 4. 复制按钮常驻可见 ---- */
   var cp = card.querySelector('.diag-cp');

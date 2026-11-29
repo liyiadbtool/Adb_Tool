@@ -520,6 +520,15 @@ A39_ADDS = {
     "ids": set(),
 }
 
+# A40 经批准删除（2026-11-29，用户要求）：
+#   diag-fmt → 诊断工具栏的「复制格式」下拉删除，复制/导出统一按纯文本。
+#   实现没丢：diagFmt() 仍支持 window.__diagFmt 覆盖（md/json 照旧可用）。
+A40_REMOVED = {
+    "kinds": set(),
+    "onclicks": set(),
+    "ids": set(["diag-fmt"]),
+}
+
 
 # 经批准删除：设置面板底部两个按钮（需求 11「设置底部的关闭应用和完成按钮去除」）。
 # 关闭仍可用右上角 × 或 Esc；「关闭应用」入口移进关于弹层，避免误触。
@@ -564,7 +573,8 @@ for k in ("kinds", "onclicks", "ids"):
              and x not in A39_ADDS[k]]
     bad_rm = [x for x in removed if x not in A12_REMOVED[k]
               and x not in A18_REMOVED[k] and x not in A31_REMOVED[k]
-              and x not in A33_REMOVED[k] and x not in A35_REMOVED[k]]
+              and x not in A33_REMOVED[k] and x not in A35_REMOVED[k]
+              and x not in A40_REMOVED[k]]
     ok = (not bad_rm) and (not unreg)
     chk(labels[k], ok,
         "基线 %d / 当前 %d；新增 %s；经批准删除 %s；违约删除 %s；未登记新增 %s" %

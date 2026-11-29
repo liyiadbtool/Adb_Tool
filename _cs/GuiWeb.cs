@@ -5247,8 +5247,18 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                 using (OpenFileDialog d = new OpenFileDialog())
                 {
                     d.Title = "打开文本文件（最大 8 MB）";
-                    d.Filter = "文本与配置|*.txt;*.log;*.json;*.xml;*.ini;*.cfg;*.conf;*.md;*.csv;"
-                             + "*.bat;*.sh;*.prop;*.java;*.js;*.cs;*.py|所有文件 (*.*)|*.*";
+                    /* 2026-11-29（用户要求）：支持更多文本格式。
+                       按"日常会拿来看的文本"把常见配置/脚本/前端/后端后缀一次列全，
+                       免得用户以为"不支持 json / bat"。
+                       实在不在列表里的，还有「所有文件」兜底（按文本解码）。 */
+                    d.Filter =
+                          "文本文件|*.txt;*.log;*.md;*.csv;*.json;*.xml;*.yml;*.yaml;*.toml;"
+                        + "*.ini;*.cfg;*.conf;*.properties;*.prop;*.env;*.gitignore;*.editorconfig;"
+                        + "*.bat;*.cmd;*.ps1;*.vbs;*.reg;*.sh;*.gradle;"
+                        + "*.java;*.kt;*.js;*.ts;*.py;*.cs;*.cpp;*.h;*.go;*.rs;*.sql;*.html;*.css;"
+                        + "*.htm;*.vue;*.jsx;*.tsx;*.lua;*.php;*.rb;*.swift;*.m;*.mm"
+                        + "|脚本与可执行|*.bat;*.cmd;*.ps1;*.sh;*.vbs"
+                        + "|所有文件 (*.*)|*.*";
                     d.CheckFileExists = true;
                     d.CheckPathExists = true;
                     d.RestoreDirectory = true;

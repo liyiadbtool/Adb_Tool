@@ -1260,6 +1260,35 @@ body{
   background:var(--surface);border:1px solid var(--border);border-radius:var(--r-4);
   display:flex;flex-direction:column;gap:10px;
 }
+
+/* ===== 2026-11-29：APK 面板分组（Apple grouped form 的做法：标题 + 细分隔线） =====
+   不加内层卡片 —— 面板本身已经是一张卡，再套卡会变成"卡里卡"，
+   在深色主题下每隔一层都要处理一次圆角与描边，反而更脏。 */
+.apk-panel > .apk-sec{
+  flex:0 0 auto;
+  padding:8px 0 10px;
+  border-top:1px solid var(--border);
+}
+.apk-panel > .apk-sec:first-child{ padding-top:0; border-top:0; }
+.apk-sec-h{
+  display:flex; align-items:baseline; gap:8px;
+  margin-bottom:9px;
+  font-size:11px; font-weight:700; letter-spacing:.06em;
+  color:var(--text-faint);
+}
+.apk-sec-note{
+  margin-left:auto; font-weight:400; letter-spacing:0;
+  font-size:11px; color:var(--text-faint);
+}
+.apk-sec .apk-row + .apk-row{ margin-top:8px; }
+/* 「当前前台」的包名做成 chip：等宽字体 + 底色，比一行灰字更容易扫到 */
+.apk-front{
+  font-family:var(--font-mono); font-size:11.5px; color:var(--text);
+  background:var(--well); border:1px solid var(--border); border-radius:var(--r-2);
+  padding:1px 7px; max-width:46%;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.apk-acts .btn.danger{ margin-left:auto; }   /* 卸载单独靠右，避免误点 */
 .apk-row{display:flex;align-items:center;gap:8px;min-width:0;}
 .apk-row .btn{height:32px;flex:0 0 auto;}
 /* T7：包名输入框（单独一行）。非法时红边 + 右侧提示，按钮同时保持禁用。 */
@@ -1314,10 +1343,8 @@ body{
 .apk-item:hover .ax{opacity:1;}
 .apk-item .ax:hover{color:var(--err);background:var(--surface);}
 .apk-empty{padding:12px 10px;font-size:12px;color:var(--text-faint);line-height:1.7;}
-.apk-front{
-  font-size:12px;color:var(--text-faint);min-width:0;flex:0 1 auto;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
-}
+/* 2026-11-29：.apk-front 的样式已上移到 .apk-panel 分组块里（改成 chip）。
+   这里只保留 <b> 的强调色（前台包名里高亮应用名时用）。 */
 .apk-front b{color:var(--text-dim);font-weight:600;}
 .apk-lbl{font-size:12px;color:var(--text-faint);flex:0 0 auto;margin-right:2px;}
 /* 前台指令行：四条老指令完整保留，用 ghost 按钮弱化，避免和上面三个主操作抢注意力 */
@@ -1325,14 +1352,14 @@ body{
 .apk-legacy .btn{font-size:12px;padding:0 10px;}
 /* 结果区：动作输出是纯文本行，版本查询是有结构的块 */
 .apk-chk{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--text-dim);margin-right:10px;}
-.apk-systx{width:100%;height:68px;min-height:68px;flex:0 0 auto;margin:4px 0 6px;padding:6px 8px;font-size:12px;font-family:var(--font-mono);
+.apk-systx{width:100%;height:52px;min-height:52px;flex:0 0 auto;margin:2px 0 0;padding:6px 8px;font-size:12px;font-family:var(--font-mono);
   color:var(--text-dim);background:var(--surface-2);border:1px solid var(--border);border-radius:var(--r-2);resize:vertical;}
 .apk-systx:focus{outline:none;border-color:var(--accent);}
 .apk-out{
   /* flex-basis 必须是 0：写成 auto 时内容（几十条版本）会把盒子撑大，
      把「查询全部版本」那一行顶到面板外面去（被下面的反馈区盖住）。
      basis=0 后高度只由剩余空间决定，内容多了在自己内部滚。 */
-  flex:1 1 0;min-height:120px;overflow:auto;
+  flex:1 1 0;min-height:84px;overflow:auto;
   background:var(--bg);border:1px solid var(--border);border-radius:var(--r-2);
   padding:10px 12px;
   font-family:var(--font-mono);font-size:12px;line-height:1.7;
@@ -4857,26 +4884,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
 .diag-title{ font-size:14px; font-weight:700; color:var(--text); }
 .diag-sub{ font-size:12px; color:var(--text-faint); }
 
-/* ★ 2026-11-29（#2）：复制格式下拉此前**没有任何 CSS 规则**，是浏览器原生 select。
-   后果：高度 23px / 字号 13.33px / 圆角是浏览器默认，和旁边 .btn ghost sm 对不上；
-   更严重的是浅色主题下浏览器给它浅灰底 + 继承到白字，实测对比度仅 1.1:1，等于看不见。
-   这里按 .btn ghost sm 的规格重建，并显式指定文字/背景，不再依赖 color-scheme。 */
-.diag-fmt{
-  height:26px;
-  padding:0 8px;
-  border:1px solid var(--border);
-  border-radius:var(--r-2);
-  background:var(--surface);
-  color:var(--text-dim);
-  font-family:var(--font-ui);
-  font-size:12px;
-  line-height:1;
-  cursor:pointer;
-  outline:none;
-}
-.diag-fmt:hover{ color:var(--text); border-color:var(--border-strong); }
-.diag-fmt:focus-visible{ border-color:var(--accent); }
-.diag-fmt option{ background:var(--surface); color:var(--text); }
+/* 2026-11-29：.diag-fmt（复制格式下拉）已按用户要求删除，对应样式一并去掉。 */
 
 /* 滚动容器：flex 网格 */
 /* ============================================================================
@@ -5253,42 +5261,38 @@ body[data-navlabels="0"] .filenav-item.active::after{
      56px 足够容纳"标题级 2 行"的数据回来前占位，不会顶动下方卡片。
      （卡片级 min-height 已在上一条降为 96px，这里再降子块。） */
 [id^="diag-rows-"]{ min-height: 0; }
-.diag-card:not(.folded) [id^="diag-rows-"]{ min-height: 56px; }
+/* 2026-11-29：56px 占位只给**空**子块（数据回来前防高度跳变）。
+   之前是无条件 56px —— 于是「状态/已找到」这种只有 1 行的子块也被撑到 56px，
+   连接状态卡里就多出一条空白（截图里 header 和"连通性"之间那块）。
+   一旦有内容就交还给内容高度。 */
+.diag-card:not(.folded) [id^="diag-rows-"]:empty{ min-height: 56px; }
 .diag-scroll{
   flex:1 1 auto; min-height:0;
   overflow-y:auto; overflow-x:hidden;
-  /* ★ 2026-11-22（第 19 批 B1）：彻底改 CSS Grid 自适应。
-     历史包袱：
-       · 第 18 批加了 scrollbar-gutter:stable（滚动条不再挤宽度）
-       · 但**还是缩** —— 因为 .diag-card 用的是 width:calc(50% - 6px)
-         + 媒体查询断点，内容一多变高/跨断点就整体重排。
-     现在交给 Grid：
-       auto-fit + minmax(340px, 1fr) —— 窗口窄了自动单列、宽了自动多列，
-       **没有断点跳变**，也不依赖任何百分比计算。
-     配合第 19 批把 .page 的位移动画改成淡入，几何变化归零。 */
   scrollbar-gutter:stable;
-  /* ★ 2026-11-23（第 24 批）：回到 auto，靠 scrollbar-gutter 预留位置。
-     第 20 批曾用 scroll 强制占位，但那会让诊断页**永远显示一条空轨道**，
-     和其它页观感不一致（其它页是 auto）。
-     滚动条位置由下面的 scrollbar-gutter:stable 保证，
-     出现与否都不改变内容宽度。 */
-  overflow-y:auto;
   padding:14px 18px 24px;
-  display:grid;
-  /* ★ 固定两列（不用 auto-fit）。
-     auto-fit + minmax(340px,1fr) 会在窗口宽度跨过 340 的整数倍时**突然变列数**，
-     而 15px 的滚动条宽度刚好能把宽度推过阈值 —— 这就是"偶发"的来源。
-     固定两列后，只有 900px 这个明确的点会变单列，中间任何宽度都不跳。 */
-  grid-template-columns:repeat(2, minmax(0,1fr));
-  /* ★ 2026-11-23（第 22 批）：行高锁死为内容高度。
-     真机（WebView2）上出现过"卡片只有 3 行高、内容被裁"，
-     而在同内核的 Edge 里复现不出来 —— 说明是行高计算受环境影响。
-     grid-auto-rows:min-content 让每行高度**只由内容决定**，
-     不允许任何拉伸/压缩，从机制上排除这个变量。 */
-  grid-auto-rows:min-content;
-  gap:12px;
-  align-content:start;
-  align-items:start;
+  /* ★ 2026-11-29（用户要求：两列每列三个 + 空白自适应）
+     从 CSS Grid 改成**两列瀑布流**（多列布局）。
+     为什么换：Grid 的每行高度由该行**最高**的卡决定 ——「车机信息」比
+     「本机信息」高一倍，本机卡下面就留一大片空白（用户截图那条红箭头）。
+     多列布局按"列平衡高度"排，卡片紧跟上一条；展开/收起也会自动重排。
+     6 个块（结论 + 5 张卡）正好每列 3 个。
+     注意：多列是"先填满第一列再到第二列"，阅读顺序变成往下再往右，
+     对这种"状态面板"是合理的（每列各自成组）。 */
+  display:block;
+}
+.diag-cols{
+  column-count:2;
+  column-gap:12px;
+}
+.diag-cols > *{
+  break-inside:avoid;
+  -webkit-column-break-inside:avoid;
+  page-break-inside:avoid;
+  margin:0 0 12px;
+}
+@media (max-width:900px){
+  .diag-cols{ column-count:1; }
 }
 /* 窄窗口才降单列（只有一个明确断点，远离常见窗口宽度） */
 @media (max-width: 900px){
@@ -5301,10 +5305,8 @@ body[data-navlabels="0"] .filenav-item.active::after{
 .diag-verdict{
   display:flex; align-items:center; gap:12px;
   padding:14px 18px; margin:0;
-  /* ★ 2026-11-29（#10）：结论是整页最重要的信息，之前却只有 660px 宽（半列），
-     而下面 5 张信息卡各 1331px —— 视觉重量与信息价值完全相反。
-     改为通栏并加高，让它成为第一眼的落点。 */
-  grid-column:1 / -1;
+  /* 2026-11-29：布局从 Grid 换成两列瀑布流后 grid-column 已无意义；
+     结论条作为第一块，和多列里的其它块一样按列排。 */
   border:1px solid var(--border); border-radius: var(--r-5);
   background: var(--surface-2);
 }
@@ -5394,6 +5396,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
 }
 @media (max-width: 1180px){
   .diag-rows--cols{ grid-template-columns:1fr; }
+  .diag-scroll{ column-count:1; }
 }
 .diag-empty{
   padding:14px 16px; font-size:12px; color:var(--text-faint);
@@ -5409,19 +5412,19 @@ body[data-navlabels="0"] .filenav-item.active::after{
 }
 .diag-row:hover{ background:var(--surface-hover); }
 .diag-k{
-  flex:0 0 96px;
+  /* ★ 2026-11-29（用户要求）：标签一律单行，宽度给到 104px。
+     "Android 版本" 这类 10 字符标签原来在 66px 里被硬折成两行；
+     卡片现在是半宽（~500px），104 + 值仍余 ~340px，够用。 */
+  flex:0 0 104px;
   color:var(--text-faint);
   font-size:12px;
+  white-space:nowrap;
 }
 .diag-row--wide .diag-k{ flex:0 0 128px; }
 
-/* ★ 2026-11-29：诊断页恢复两列后，每张卡内部又被 .diag-rows--cols 分成两小列，
-   实际可用宽度只有 ~320px。原来标签固定 96px + 值 13px，
-   导致 "Windows 10 专业版 22H2" 这种中等长度也会折成两行（实测截图可见）。
-   收窄标签、值降到 12px、行内边距 14→10，把宽度还给值。 */
-.diag-rows--cols .diag-row{ padding:4px 10px; gap:6px; }
-.diag-rows--cols .diag-k{ flex:0 0 66px; font-size:11.5px; }
-.diag-rows--cols .diag-v{ font-size:12px; }
+/* 2026-11-29：卡内不再分两小列（卡片本身已是半宽），
+   原来为"卡内两列"写的 66px / 11.5px 覆盖已无对象，删除。
+   .diag-rows--cols 类本身保留 —— 空态跨列的选择器仍引用它。 */
 .diag-v{
   flex:1 1 auto; min-width:0;
   color:var(--text);
@@ -6559,77 +6562,90 @@ body[data-navlabels="0"] .filenav-item.active::after{
                交互顺序刻意照用户习惯排：先选应用 → 再点动作；
                下拉里只显示名称（包名只在管理列表里出现，避免一眼两列信息打架）。 -->
           <div class="apk-panel" id="apk-panel" style="display:none;">
-            <!-- T7（2026-11-19）：包名可以直接手输 —— 与下拉互为备份，**输入框优先**。
-                 刻意单独占一行：下拉自己带过滤框，并排会被误认为"又一个过滤框"。 -->
-            <!-- 2026-11-29（用户要求）：包名输入框与「选择应用」下拉放在**同一行**。
-                 原来各占一整行，垂直空间白浪费一半；两个控件都是 flex:1，平分即可。
-                 五个动作按钮仍在第二行（挤在一行会到 1080 宽时截断）。
-                 非法包名提示跟在行尾（.apk-pkghint 是 flex:0 0 auto，只在有内容时出现）。 -->
-            <div class="apk-row apk-pkgrow">
-              <input id="apk-pkg-input" class="apk-pkg" autocomplete="off" spellcheck="false"
-                     placeholder="或直接输入包名，如 com.example.app（回车查询）"
-                     oninput="apkPkgInput()" onkeydown="apkPkgKey(event)" onpaste="apkPkgPaste(event)">
-              <div class="apk-select" id="apk-select">
-                <button class="apk-selbtn" id="apk-selbtn" onclick="toggleApkDrop(event)" title="选择要操作的应用">
-                  <span class="apk-seltext ph" id="apk-seltext">选择应用</span>
-                  <span class="apk-caret">▼</span>
-                </button>
-                <div class="apk-drop" id="apk-drop" style="display:none;">
-                  <input id="apk-filter" class="apk-filter" placeholder="输入名称过滤" autocomplete="off"
-                         oninput="renderApkDrop()" onkeydown="onApkFilterKey(event)">
-                  <div class="apk-list" id="apk-list"></div>
+            <!-- ============================================================
+                 2026-11-29（用户要求：重新设计，参考 Apple 分组表单）
+                 ----------------------------------------------------------
+                 原来 7 个 .apk-row 平铺，没有分组、没有标题，按钮大小混在一起，
+                 看上去又挤又散。现在按"任务"分成 3 段（目标应用 / 当前前台 /
+                 系统推包），每段一条小标题 + 一条细分隔线 —— Apple 的
+                 grouped form 就是靠"标题 + 分隔"建立层级，而不是靠加卡片。
+                 所有 id / onclick / 文案保持原样，功能零改动。
+                 ============================================================ -->
+
+            <!-- ① 目标应用 -->
+            <div class="apk-sec">
+              <div class="apk-sec-h">目标应用<span class="apk-sec-note">输入包名，或从下拉选择</span></div>
+              <div class="apk-row apk-pkgrow">
+                <input id="apk-pkg-input" class="apk-pkg" autocomplete="off" spellcheck="false"
+                       placeholder="如 com.example.app（回车查询）"
+                       oninput="apkPkgInput()" onkeydown="apkPkgKey(event)" onpaste="apkPkgPaste(event)">
+                <div class="apk-select" id="apk-select">
+                  <button class="apk-selbtn" id="apk-selbtn" onclick="toggleApkDrop(event)" title="选择要操作的应用">
+                    <span class="apk-seltext ph" id="apk-seltext">选择应用</span>
+                    <span class="apk-caret">▼</span>
+                  </button>
+                  <div class="apk-drop" id="apk-drop" style="display:none;">
+                    <input id="apk-filter" class="apk-filter" placeholder="输入名称过滤" autocomplete="off"
+                           oninput="renderApkDrop()" onkeydown="onApkFilterKey(event)">
+                    <div class="apk-list" id="apk-list"></div>
+                  </div>
                 </div>
+                <span class="apk-pkghint" id="apk-pkg-hint"></span>
               </div>
-              <span class="apk-pkghint" id="apk-pkg-hint"></span>
-            </div>
-            <div class="apk-row">
-              <button class="btn" id="apk-btn-clear" onclick="apkAct('clear')" disabled>清理数据</button>
-              <button class="btn" id="apk-btn-kill" onclick="apkAct('kill')" disabled>关闭进程</button>
-              <button class="btn" id="apk-btn-query" onclick="apkQuerySel()" disabled title="查询选中应用：名称 / 版本 / 包名 / 路径 / pid">查询</button>
-              <button class="btn" id="apk-btn-export" onclick="apkAct('export')" disabled>导出APK</button>
-              <!-- T8（2026-11-19）：卸载不加二次确认（用户明确要求），
-                   不可逆风险由"正反双判 + 明确结果提示"承担。 -->
-              <button class="btn" id="apk-btn-uninstall" onclick="apkAct('uninstall')" disabled title="adb uninstall：卸载选中的应用（不可撤销）">卸载APK</button>
-            </div>
-
-            <div class="apk-row">
-              <span class="apk-front" id="apk-front">当前前台：—</span>
-              <button class="btn ghost" onclick="apkQueryFront()" title="查询当前前台应用（等价 :pkg now）">查询前台应用</button>
-              <button class="btn ghost" id="apk-btn-fillfront" onclick="apkFillFront()" disabled title="把当前前台应用的包名填进上面的输入框">填入</button>
-              <button class="btn ghost" onclick="apkAddCurrentFront()" title="把当前前台应用加进列表">加入列表</button>
-              <!-- 2026-11-22（第 18 批 A9）：补手动刷新。
-                   原来只能靠"切走再切回"重新扫描，用户不知道还能这么操作。 -->
-              <div class="spacer"></div>
-              <button class="btn ghost" onclick="openApkMgr()">＋ 管理列表</button>
+              <div class="apk-row apk-acts">
+                <button class="btn" id="apk-btn-clear" onclick="apkAct('clear')" disabled>清理数据</button>
+                <button class="btn" id="apk-btn-kill" onclick="apkAct('kill')" disabled>关闭进程</button>
+                <button class="btn" id="apk-btn-query" onclick="apkQuerySel()" disabled title="查询选中应用：名称 / 版本 / 包名 / 路径 / pid">查询</button>
+                <button class="btn" id="apk-btn-export" onclick="apkAct('export')" disabled>导出APK</button>
+                <!-- T8（2026-11-19）：卸载不加二次确认（用户明确要求），
+                     不可逆风险由"正反双判 + 明确结果提示"承担。
+                     2026-11-29：加 danger 样式，和上面四个常规动作区分开。 -->
+                <button class="btn danger" id="apk-btn-uninstall" onclick="apkAct('uninstall')" disabled title="adb uninstall：卸载选中的应用（不可撤销）">卸载APK</button>
+              </div>
             </div>
 
-            <!-- 原来那四条指令完整保留在这里（语义与之前一模一样，对象都是"当前前台"）：
-                 卡片从指令页下架了，但用户明确要求这四个能力必须在 APK 管理页齐全。
-                 它们走的是同一条 Dispatch，所以输出、判定、提示都和 CLI 完全一致。 -->
-            <div class="apk-row apk-legacy">
-              <span class="apk-lbl">前台指令</span>
-              <button class="btn ghost" onclick="apkRunCmd(':fstop')" title="pm clear 清空前台应用数据（回到刚安装）">清理前台应用</button>
-              <button class="btn ghost" onclick="apkRunCmd(':killfront')" title="adb shell kill -9：只杀进程，不清数据（需要 root）">Kill前台应用</button>
-              <button class="btn ghost" onclick="apkRunCmd(':apk')" title="导出前台应用的 APK 到桌面 logcat">导出前台APK</button>
+            <!-- ② 当前前台 -->
+            <div class="apk-sec">
+              <div class="apk-sec-h">当前前台
+                <span class="apk-front" id="apk-front">—</span>
+              </div>
+              <div class="apk-row">
+                <button class="btn ghost" onclick="apkQueryFront()" title="查询当前前台应用（等价 :pkg now）">查询前台应用</button>
+                <button class="btn ghost" id="apk-btn-fillfront" onclick="apkFillFront()" disabled title="把当前前台应用的包名填进上面的输入框">填入</button>
+                <button class="btn ghost" onclick="apkAddCurrentFront()" title="把当前前台应用加进列表">加入列表</button>
+                <div class="spacer"></div>
+                <button class="btn ghost" onclick="openApkMgr()">＋ 管理列表</button>
+              </div>
+              <!-- 原来那三条指令完整保留（语义与之前一模一样，对象都是"当前前台"）：
+                   卡片从指令页下架了，但用户明确要求这几个能力必须在 APK 管理页齐全。
+                   它们走同一条 Dispatch，所以输出、判定、提示都和 CLI 完全一致。 -->
+              <div class="apk-row apk-legacy">
+                <span class="apk-lbl">前台指令</span>
+                <button class="btn ghost" onclick="apkRunCmd(':fstop')" title="pm clear 清空前台应用数据（回到刚安装）">清理前台应用</button>
+                <button class="btn ghost" onclick="apkRunCmd(':killfront')" title="adb shell kill -9：只杀进程，不清数据（需要 root）">Kill前台应用</button>
+                <button class="btn ghost" onclick="apkRunCmd(':apk')" title="导出前台应用的 APK 到桌面 logcat">导出前台APK</button>
+              </div>
             </div>
 
-            <!-- 2026-11-28：系统推包（把 APK/SO 推到系统分区，带备份/还原） -->
-            <div class="apk-row">
-              <span class="apk-lbl">系统推包</span>
-              <button class="btn ghost" id="syspush-pick" onclick="sysPushPick()" title="选择要推送到系统分区的 APK 或 SO">选择文件</button>
-              <button class="btn ghost" id="syspush-check" onclick="sysPushCheck()" title="只体检：检查在线/root/可写/verity，不改动任何文件">仅体检</button>
-              <button class="btn primary" id="syspush-run" onclick="sysPushRun()" title="备份 → 推送 → 校验（可在下方勾选策略）">开始推包</button>
-              <button class="btn ghost" id="syspush-restore" onclick="sysPushRestore()" title="用最近一次备份还原原版本">还原上次</button>
+            <!-- ③ 系统推包（2026-11-28） -->
+            <div class="apk-sec">
+              <div class="apk-sec-h">系统推包<span class="apk-sec-note">备份 → 推送 → 校验</span></div>
+              <div class="apk-row">
+                <button class="btn ghost" id="syspush-pick" onclick="sysPushPick()" title="选择要推送到系统分区的 APK 或 SO">选择文件</button>
+                <button class="btn ghost" id="syspush-check" onclick="sysPushCheck()" title="只体检：检查在线/root/可写/verity，不改动任何文件">仅体检</button>
+                <button class="btn primary" id="syspush-run" onclick="sysPushRun()" title="备份 → 推送 → 校验（可在下方勾选策略）">开始推包</button>
+                <button class="btn ghost" id="syspush-restore" onclick="sysPushRestore()" title="用最近一次备份还原原版本">还原上次</button>
+              </div>
+              <div class="apk-row apk-sysopt">
+                <label class="apk-chk"><input type="checkbox" id="syspush-opt-skipbackup" onchange="sysPushOptChanged('skipbackup')">跳过备份</label>
+                <label class="apk-chk"><input type="checkbox" id="syspush-opt-force" onchange="sysPushOptChanged('force')">强制重推</label>
+                <label class="apk-chk"><input type="checkbox" id="syspush-opt-auto" onchange="sysPushOptChanged('auto')">推完还原</label>
+                <label class="apk-chk"><input type="checkbox" id="syspush-opt-verity" checked onchange="sysPushOptChanged('verity')">允许改verity</label>
+                <span class="apk-lbl" id="syspush-count">0 项</span>
+              </div>
+              <textarea class="apk-systx" id="syspush-targets" spellcheck="false"
+                        placeholder="已选文件（每行一个；也可手填本地路径）"></textarea>
             </div>
-            <div class="apk-row apk-sysopt">
-              <label class="apk-chk"><input type="checkbox" id="syspush-opt-skipbackup" onchange="sysPushOptChanged('skipbackup')">跳过备份</label>
-              <label class="apk-chk"><input type="checkbox" id="syspush-opt-force" onchange="sysPushOptChanged('force')">强制重推</label>
-              <label class="apk-chk"><input type="checkbox" id="syspush-opt-auto" onchange="sysPushOptChanged('auto')">推完还原</label>
-              <label class="apk-chk"><input type="checkbox" id="syspush-opt-verity" checked onchange="sysPushOptChanged('verity')">允许改verity</label>
-              <span class="apk-lbl" id="syspush-count">0 项</span>
-            </div>
-            <textarea class="apk-systx" id="syspush-targets" spellcheck="false"
-                      placeholder="已选文件（每行一个；也可手填本地路径）"></textarea>
 
             <div class="apk-out" id="apk-out"><div class="apk-empty">还没有输出。</div></div>
 
@@ -7359,13 +7375,10 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <span class="diag-sub" id="diag-sub">点「重新检测」采集最新信息</span>
           <div class="spacer"></div>
           <button class="btn ghost sm" onclick="diagRefresh()" title="重新采集本机与车机信息">重新检测</button>
-          <!-- 2026-11-22（第 15 批）：复制格式。
-               纯文本贴 IM、Markdown 贴 issue/文档、JSON 给脚本用。 -->
-          <select class="diag-fmt" id="diag-fmt" title="复制格式">
-            <option value="text">纯文本</option>
-            <option value="md">Markdown</option>
-            <option value="json">JSON</option>
-          </select>
+          <!-- 2026-11-29（用户要求）：去掉复制格式下拉。
+               导出/复制统一按纯文本出 —— 三个格式对 QA 场景没有实际价值，
+               却占掉工具栏最显眼的位置。diagCopyAll/diagExport 里对 #diag-fmt
+               的读取都做了空值兜底，删掉元素不会报错。 -->
           <button class="btn ghost sm" onclick="diagCopyAll()" title="把所有诊断结果复制到剪贴板">复制全部</button>
           <!-- 2026-11-27（D17）：导出成文件。格式跟左边 #diag-fmt 走（txt/md/json），
                落盘由 C# 的 SaveFileDialog 负责（kind=diagexport）。 -->
@@ -7382,6 +7395,12 @@ body[data-navlabels="0"] .filenav-item.active::after{
         </div>
 
         <div class="diag-scroll" id="diag-scroll">
+          <!-- 2026-11-29：内层 .diag-cols 负责两列分栏。
+               为什么不能直接把 column-count 写在 .diag-scroll 上：
+               multicol 容器一旦有**确定高度**（这里是 flex:1 撑满视口），
+               内容超过一屏时浏览器会**向右继续加列** → 横向溢出（实测 scrollWidth 2710）。
+               所以外层只负责滚动（height 由 flex 决定），内层高度 auto 才能正常向下长。 -->
+          <div class="diag-cols">
 
           <!-- 2026-11-27：一键体检结论条（字段罗列 → 先给结论） -->
           <div class="diag-verdict" id="diag-verdict">
@@ -7397,7 +7416,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <!-- ① 连接状态：adb 状态 + 连通性合并（第 15 批）
                原来这是两张卡，各 3~5 行，存在感低、还占两格。
                它们本质都是"环境通不通"，合一张两列更紧凑、语义更清楚。 -->
-          <section class="diag-card diag-card--wide" id="diag-card-adb">
+          <section class="diag-card" id="diag-card-adb">
             <header class="diag-card-head" onclick="diagToggleCard('adb')">
               <svg class="diag-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
               <span class="diag-dot" id="diag-adb-dot"></span>
@@ -7427,7 +7446,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
               <div class="spacer"></div>
               <button class="diag-copy-card" onclick="event.stopPropagation();diagCopySection('pc')" title="复制本块">复制本块</button>
             </header>
-            <div class="diag-rows diag-rows--cols" id="diag-rows-pc">
+            <div class="diag-rows" id="diag-rows-pc">
               <div class="diag-empty">正在采集…</div>
             </div>
           </section>
@@ -7442,7 +7461,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
               <div class="spacer"></div>
               <button class="diag-copy-card" onclick="event.stopPropagation();diagCopySection('car')" title="复制本块">复制本块</button>
             </header>
-            <div class="diag-rows diag-rows--cols" id="diag-rows-car">
+            <div class="diag-rows" id="diag-rows-car">
               <div class="diag-empty">未连接设备</div>
             </div>
           </section>
@@ -7490,6 +7509,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <!-- 2026-11-23（第 20 批 S3）：快照历史**界面已删**。
                按用户要求（方案 B）只删界面，`histPush()` 的记录逻辑保留 ——
                数据仍在 _diag.hist 里，以后要加回来直接补渲染即可。 -->
+          </div><!-- /diag-cols -->
 
         </div>
       </div>
@@ -9946,11 +9966,14 @@ var DIAG_FOLD_KEY = 'diag_folded_v1';   // 折叠状态
    点标题栏收起/展开，状态存 localStorage，下次打开保持。
    避免每次进诊断页都要滚很长。 */
 function diagLoadFold(){
-  var set = {};
+  /* 2026-11-29（用户要求）：资源占用**默认收起** —— 它平时没有数据，
+     展开着就是一块空白。用户手动展开过就尊重他的选择（见下面的 in 判断）。 */
+  var set = { res: 1 };
   try {
     var raw = localStorage.getItem(DIAG_FOLD_KEY);
     if(raw) set = JSON.parse(raw) || {};
-  } catch(e){ set = {}; }
+  } catch(e){ set = { res: 1 }; }
+  if (!('res' in set)) set.res = 1;
   /* 2026-11-29：加入 'res'（用户要求资源占用卡也能收起） */
   ['adb','link','pc','car','hist','res'].forEach(function(k){
     var el = document.getElementById('diag-card-' + k);
@@ -10540,7 +10563,17 @@ var _diagData = {};   // { 'pc:CPU': 'xxx' } 供复制用
 /* 一行：标签 + 值 + 常驻复制按钮。
    第 4 个参数 lv 控制颜色（ok/warn/bad）；
    第 5 个参数 meter 可选，传 {pct: 0~100, text: '补充文字'} 时渲染进度条。 */
+/* 2026-11-29（用户要求）：取不到的项**不显示**，别再留一排"—"。
+   注意：连 _diagData 也不记 —— 否则「复制全部 / 导出」里又会出现这些空行，
+   等于换个地方显示。 */
+function diagValBlank(v){
+  var t = String(v == null ? '' : v).trim();
+  return t === '' || t === '—' || t === '--' || t === '-' ||
+         t === '未知' || t === '未获取' || t === 'N/A' || t === '无';
+}
+
 function diagRowHtml(sec, k, v, lv, meter){
+  if (!meter && diagValBlank(v)) return '';
   _diagData[sec + ':' + k] = v;
   var cls = lv ? (' ' + lv) : '';
 
@@ -10758,8 +10791,10 @@ function diagCopyOne(btn){
    _diagData 只有扁平 key，丢了分组信息。
    ============================================================================ */
 function diagFmt(){
-  var el = document.getElementById('diag-fmt');
-  return el ? el.value : 'text';
+  /* 2026-11-29（用户要求）：复制格式下拉已删除，默认统一按纯文本。
+     保留 window.__diagFmt 这个后门：内部/测试想产出 Markdown 或 JSON 时
+     赋值即可，界面上不出现多余控件（以后要加回下拉，把它接到这里就行）。 */
+  return window.__diagFmt || 'text';
 }
 
 /* 从容器收集行（保留分组） */
@@ -21264,6 +21299,14 @@ function txSessionRestore(){
     // 超过 30 天不恢复，避免打开一堆过期文件
     if (o.ts && (Date.now() - o.ts) > 30*24*3600*1000) return;
 
+    /* 恢复期间禁止"自动跳到文本页"：C# 每读一个文件都会回 textfile，
+       旧逻辑会顺手 switchTab('file')。这里用计数器把这段窗口标出来，
+       回包处理里看到它就不导航。8 秒兜底，防止有文件读取失败把标志挂着。 */
+    var nPath = 0;
+    for (var q = 0; q < o.docs.length && q < 8; q++) if (o.docs[q] && o.docs[q].path) nPath++;
+    window.__txRestoring = nPath;
+    setTimeout(function(){ window.__txRestoring = 0; }, 8000);
+
     for (var i = 0; i < o.docs.length && i < 8; i++){
       var d = o.docs[i];
       if (!d) continue;
@@ -21797,11 +21840,19 @@ function v12OnMessage(msg){
       /* 2026-11-26（D4）：#page-text 已并入文件页（#fileview-text）。
          原来判断 $v12('page-text') 恒为 null，切换语句永远不执行，
          用户选完文件后页面不动，看起来像"导入没反应"。 */
-      try {
-        var pf = document.getElementById('page-file');
-        if (pf && !pf.classList.contains('active')) switchTab('file');
-        if (typeof fileNavSwitch === 'function') fileNavSwitch('text');
-      } catch (e) {}
+      /* ★ 2026-11-29（用户要求）：**启动时自动恢复会话不要把人拽到文本页**。
+         以前每个恢复的文件都会 switchTab('file') + fileNavSwitch('text')，
+         结果一开程序就停在文本阅读页。
+         恢复期间置 __txRestoring，这里就只加载、不导航、不抢焦点。 */
+      var _quiet = (window.__txRestoring > 0);
+      if (_quiet && window.__txRestoring > 0) window.__txRestoring--;
+      if (!_quiet){
+        try {
+          var pf = document.getElementById('page-file');
+          if (pf && !pf.classList.contains('active')) switchTab('file');
+          if (typeof fileNavSwitch === 'function') fileNavSwitch('text');
+        } catch (e) {}
+      }
       /* 2026-11-29：回包可能是"有元信息、没内容"（解码失败 / 服务端 B64 失败）。
          以前这种情况 txApplyFile 会建一个空白标签页 + toast「已打开」，
          看起来就是"打开了但是空的"。这里显式拦一次并说清原因。 */
@@ -21812,7 +21863,7 @@ function v12OnMessage(msg){
         return true;
       }
       txApplyFile(msg);
-      try { if (txEl()) txEl().focus(); } catch (e) {}
+      if (!_quiet) { try { if (txEl()) txEl().focus(); } catch (e) {} }
       return true;
     case 'textstale':
       /* 2026-11-26：文件在编辑期间被外部改写。默认不覆盖，先问。 */
