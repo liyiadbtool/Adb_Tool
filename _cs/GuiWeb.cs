@@ -5176,13 +5176,21 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             }
             try
             {
+                /* 2026-11-29（任务4）：两处健壮性
+                   ① RestoreDirectory：对话框回到上次打开的目录。
+                      之前每次都从默认目录开始，用户以为"打不开上次的文件"。
+                   ② 弹窗前先把主窗体提到前台。WebView2 的消息可能到达时窗口
+                      不在前台，个别多屏/高 DPI 环境下模态框会出现在主窗**后面**，
+                      现象就是"点打开没反应"。 */
+                try { Activate(); } catch { }
                 using (OpenFileDialog d = new OpenFileDialog())
                 {
-                    d.Title = "打开文本文件（最大 2 MB）";
+                    d.Title = "打开文本文件（最大 8 MB）";
                     d.Filter = "文本与配置|*.txt;*.log;*.json;*.xml;*.ini;*.cfg;*.conf;*.md;*.csv;"
                              + "*.bat;*.sh;*.prop;*.java;*.js;*.cs;*.py|所有文件 (*.*)|*.*";
                     d.CheckFileExists = true;
                     d.CheckPathExists = true;
+                    d.RestoreDirectory = true;
                     if (d.ShowDialog(this) != DialogResult.OK) return;
                     path = d.FileName;
                 }

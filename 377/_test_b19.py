@@ -136,8 +136,9 @@ function runAll(){
 
   /* ============ B2 资源占用卡 ============ */
   ok('★ 资源占用卡存在', !!document.getElementById('diag-card-res'));
-  ok('资源占用卡整行宽',
-     document.getElementById('diag-card-res').classList.contains('diag-card--wide'));
+  /* 2026-11-29：诊断页恢复两列后，资源占用与快照历史并排，不再通栏。 */
+  ok('资源占用卡不再通栏（与快照历史并排）',
+     !document.getElementById('diag-card-res').classList.contains('diag-card--wide'));
 
   // 本机/车机信息卡里不应再有 top5
   switchTab('diag');

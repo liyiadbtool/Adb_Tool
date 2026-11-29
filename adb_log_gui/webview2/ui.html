@@ -434,6 +434,38 @@ body{
 .empty{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:var(--text-faint);text-align:center;}
 .empty .t{font-size:14px;color:var(--text-dim);}
 .empty .d{font-size:13px;}
+
+/* ★ 2026-11-29（#12）：终端空态的"起手卡"。
+   .empty 仍是居中容器，但里面的卡片是左对齐的 —— 阅读动线比"正中两行"自然得多。 */
+.empty-card{
+  text-align:left;
+  width:min(620px, 86%);
+  padding:20px 22px;
+  border:1px solid var(--border);
+  border-radius:var(--r-5);
+  background:var(--surface);
+  box-shadow:var(--shadow-card);
+}
+.empty-card .t{ font-size:14px; font-weight:700; color:var(--text); }
+.empty-card .d{ margin-top:4px; font-size:12px; color:var(--text-faint); line-height:1.7; }
+.empty-sec{ margin-top:16px; }
+.empty-sec b{ display:block; font-size:11px; font-weight:600; color:var(--text-faint);
+  letter-spacing:.04em; margin-bottom:8px; }
+.empty-chips{ display:flex; flex-wrap:wrap; gap:6px; }
+.empty-chips button{
+  height:24px; padding:0 10px;
+  border:1px solid var(--border); border-radius:var(--r-2);
+  background:var(--bg); color:var(--text-dim);
+  font-family:var(--font-mono); font-size:11.5px; cursor:pointer;
+  transition:color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.empty-chips button:hover{ color:var(--accent); border-color:var(--accent); }
+.empty-keys{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:var(--text-faint); }
+.empty-keys kbd{
+  display:inline-block; min-width:16px; padding:1px 5px; margin-right:2px;
+  border:1px solid var(--border); border-radius:var(--r-1); background:var(--bg);
+  font-family:var(--font-mono); font-size:11px; color:var(--text-dim); text-align:center;
+}
 /* 顶部进度条（终端页在执行时出现的那条 2px 流动线）。
    【严重 bug 修复·问题8 的真凶】
    原来这条规则写成裸 `.running{display:none}` —— 而指令卡片执行中
@@ -1596,6 +1628,13 @@ input:disabled,select:disabled,textarea:disabled{
 .tabs .tab{
   height:36px;padding:0 20px;border:1px solid transparent;border-radius:var(--r-pill);
   background:transparent;color:var(--text-dim);font-weight:500;
+  /* ★ 2026-11-29：必须形成自己的层叠上下文（z-index:1）。
+     否则 .tab-glider（position:absolute; z-index:0; backdrop-filter:blur(14px)）
+     会画在**静态文字之上**，把它背后的文字一起模糊掉 ——
+     表现就是"选中页签的文字发虚/看不见"，浅色主题下因为对比度低尤其明显。
+     这也是"文字颜色算出来是对的、看起来却是糊的"的原因。 */
+  position:relative;
+  z-index:1;
 }
 .tabs .tab + .tab{margin-left:6px;}
 .tabs .tab.active{
@@ -1752,7 +1791,7 @@ input[type=radio],input[type=checkbox]{accent-color:var(--accent);}
    颜色一律 rgba()/var()，不写 hex（不变量门禁口径）。 */
 
 :root{
-  --ease-spring:cubic-bezier(.32,.72,0,1);
+  --ease-spring:cubic-bezier(.34,1.56,.64,1);
   --ease-soft:cubic-bezier(.4,0,.2,1);
 }
 /* ---- 主题令牌：living backdrop 与玻璃面 ---- */
@@ -3152,9 +3191,13 @@ body.v16-tabdrag *{
 }
 
 .tabs .tab{
+  /* ★ 2026-11-29：去掉 color 过渡。
+     选中态文字色是 var(--accent)，而 .tab 上挂了 color 过渡 →
+     选中的瞬间文字会从"未选中色"往强调色插值，中间几十毫秒正好落在
+     低对比区间（浅色主题下实测计算值是 rgba(235,235,245,.86)，看起来像白字）。
+     文字状态应该瞬时切换，不需要过渡。 */
   transition:transform var(--dur-fast) var(--ease),
-             background-color var(--dur-fast) var(--ease),
-             color var(--dur-fast) var(--ease);
+             background-color var(--dur-fast) var(--ease);
 }
 
 .tabs .tab.v16-dragging{ color:var(--text) !important; }
@@ -4647,6 +4690,27 @@ body[data-navlabels="0"] .filenav-item.active::after{
 .diag-title{ font-size:14px; font-weight:700; color:var(--text); }
 .diag-sub{ font-size:12px; color:var(--text-faint); }
 
+/* ★ 2026-11-29（#2）：复制格式下拉此前**没有任何 CSS 规则**，是浏览器原生 select。
+   后果：高度 23px / 字号 13.33px / 圆角是浏览器默认，和旁边 .btn ghost sm 对不上；
+   更严重的是浅色主题下浏览器给它浅灰底 + 继承到白字，实测对比度仅 1.1:1，等于看不见。
+   这里按 .btn ghost sm 的规格重建，并显式指定文字/背景，不再依赖 color-scheme。 */
+.diag-fmt{
+  height:26px;
+  padding:0 8px;
+  border:1px solid var(--border);
+  border-radius:var(--r-2);
+  background:var(--surface);
+  color:var(--text-dim);
+  font-family:var(--font-ui);
+  font-size:12px;
+  line-height:1;
+  cursor:pointer;
+  outline:none;
+}
+.diag-fmt:hover{ color:var(--text); border-color:var(--border-strong); }
+.diag-fmt:focus-visible{ border-color:var(--accent); }
+.diag-fmt option{ background:var(--surface); color:var(--text); }
+
 /* 滚动容器：flex 网格 */
 /* ============================================================================
    2026-11-22（第 16 批）：仪表（Cluster）页
@@ -5015,9 +5079,14 @@ body[data-navlabels="0"] .filenav-item.active::after{
   scrollbar-gutter: stable;
 }
 
-/* 诊断页数据异步填充会让高度跳变；先占位，回来时不顶动下方卡片 */
+/* 诊断页数据异步填充会让高度跳变；先占位，回来时不顶动下方卡片。
+   ★ 2026-11-29：占位高度 120px → 56px（约 2 行）。
+     实测每张卡里有两个 [id^="diag-rows-"] 子块，各 120px，
+     连接状态卡因此高达 291px，里面只有 1 行数据（"状态 | 已找到"）。
+     56px 足够容纳"标题级 2 行"的数据回来前占位，不会顶动下方卡片。
+     （卡片级 min-height 已在上一条降为 96px，这里再降子块。） */
 [id^="diag-rows-"]{ min-height: 0; }
-.diag-card:not(.folded) [id^="diag-rows-"]{ min-height: 120px; }
+.diag-card:not(.folded) [id^="diag-rows-"]{ min-height: 56px; }
 .diag-scroll{
   flex:1 1 auto; min-height:0;
   overflow-y:auto; overflow-x:hidden;
@@ -5062,16 +5131,29 @@ body[data-navlabels="0"] .filenav-item.active::after{
 /* 卡片：宽屏两列。整行卡片用 .diag-card--wide */
 /* 2026-11-26（D1）：卡片先占住高度，数据回来不改变整体高度 */
 /* 2026-11-27：体检结论条 */
-.diag-verdict{ display:flex; align-items:center; gap:10px; padding:12px 14px; margin-bottom:12px;
-  border:1px solid var(--rim); border-radius: var(--r-4); background: var(--surface-2); }
-.diag-verdict-dot{ width:9px; height:9px; border-radius:50%; background: var(--text-faint); flex:0 0 auto; }
+.diag-verdict{
+  display:flex; align-items:center; gap:12px;
+  padding:14px 18px; margin:0;
+  /* ★ 2026-11-29（#10）：结论是整页最重要的信息，之前却只有 660px 宽（半列），
+     而下面 5 张信息卡各 1331px —— 视觉重量与信息价值完全相反。
+     改为通栏并加高，让它成为第一眼的落点。 */
+  grid-column:1 / -1;
+  border:1px solid var(--border); border-radius: var(--r-5);
+  background: var(--surface-2);
+}
+.diag-verdict-dot{ width:11px; height:11px; border-radius:50%; background: var(--text-faint); flex:0 0 auto; }
 .diag-verdict-dot.ok{ background: var(--ok); }
 .diag-verdict-dot.warn{ background: var(--lv-w); }
 .diag-verdict-dot.bad{ background: var(--err); }
 .diag-verdict-main{ flex:1; min-width:0; }
-.diag-verdict-title{ font-size:13px; font-weight:500; color: var(--text); }
-.diag-verdict-sub{ font-size:12px; color: var(--text-dim); margin-top:2px; }
-.diag-card:not(.folded){ min-height: 216px; }   /* 2026-11-27：只在展开态占位，折叠时不要空白 */
+.diag-verdict-title{ font-size:14px; font-weight:700; color: var(--text); }
+.diag-verdict-sub{ font-size:13px; color: var(--text-dim); margin-top:3px; }
+/* ★ 2026-11-29（#5）：原来固定 216px。
+   实测：5 张卡里 4 张只有 0~1 行数据，每张却占 216px —— 连接状态卡 1 行数据 + 约 150px 纯空白；
+   整页 scrollHeight 1410px 而视口只有 546px，要滚 2.6 屏才看完。
+   初衷是"数据回来不改变整体高度"（防跳动），所以不能归零；改为 96px（约 3 行）：
+   数据 1~3 行时不跳，数据多了按内容自然长高。 */
+.diag-card:not(.folded){ min-height: 96px; }
 .diag-card.folded{ min-height: 0 !important; }
 .diag-card{
   /* 第 19 批：宽度交给 Grid 分配（原来 calc(50% - 6px) + 断点是跳变根源） */
@@ -5116,7 +5198,11 @@ body[data-navlabels="0"] .filenav-item.active::after{
 .diag-dot.ok{ background:var(--accent); }
 .diag-dot.bad{ background:var(--err); }
 .diag-dot.warn{ background:var(--accent); }
-.diag-card-title{ font-size:13px; font-weight:700; color:var(--text); }
+.diag-card-title{ font-size:14px; font-weight:700; color:var(--text); }
+/* ★ 2026-11-29（#6）：全站字号实测 12px×137 / 13px×86 / 11px×57，
+   三档只差 1px，肉眼分不出层级 —— 实际层级全靠颜色和字重撑着。
+   完整令牌化风险太大（302 处），这里先把"卡片标题"类统一到 14px，
+   形成 11（辅助）/ 12–13（正文）/ 14（小标题）/ 15+（区块标题）四段阶梯。 */
 .diag-card-note{ font-size:11px; color:var(--text-faint); }
 .diag-copy-card{
   border:0; background:transparent;
@@ -5133,6 +5219,11 @@ body[data-navlabels="0"] .filenav-item.active::after{
   display:grid;
   grid-template-columns:repeat(2, minmax(0,1fr));
   column-gap:10px;
+  /* ★ 2026-11-29：Grid 默认 align-items:stretch —— 左右两个子块会被拉成等高。
+     连接状态卡左边只有 1 行（"状态 | 已找到"），右边空态有 3 行，
+     结果左块被撑到右块高度，中间出现 ~90px 空白（截图可见）。
+     改成 start：各块按自己的内容高度排列。 */
+  align-items:start;
 }
 @media (max-width: 1180px){
   .diag-rows--cols{ grid-template-columns:1fr; }
@@ -5156,6 +5247,14 @@ body[data-navlabels="0"] .filenav-item.active::after{
   font-size:12px;
 }
 .diag-row--wide .diag-k{ flex:0 0 128px; }
+
+/* ★ 2026-11-29：诊断页恢复两列后，每张卡内部又被 .diag-rows--cols 分成两小列，
+   实际可用宽度只有 ~320px。原来标签固定 96px + 值 13px，
+   导致 "Windows 10 专业版 22H2" 这种中等长度也会折成两行（实测截图可见）。
+   收窄标签、值降到 12px、行内边距 14→10，把宽度还给值。 */
+.diag-rows--cols .diag-row{ padding:4px 10px; gap:6px; }
+.diag-rows--cols .diag-k{ flex:0 0 66px; font-size:11.5px; }
+.diag-rows--cols .diag-v{ font-size:12px; }
 .diag-v{
   flex:1 1 auto; min-width:0;
   color:var(--text);
@@ -5745,6 +5844,20 @@ body[data-navlabels="0"] .filenav-item.active::after{
 /* ---- A4 圆角：面板/卡片统一 --r-4（.diag-card 原来是 --r-5）---- */
 .diag-card{ border-radius:var(--r-4); }
 
+/* ★ 2026-11-29（#11）：空态必须跨整行、左对齐。
+   .diag-rows--cols 是两列 Grid，空态 div 作为普通子项会落进**第 2 列**，
+   左边缘正好在卡片中线 → 看起来像"文字居中"，而数据态是左对齐 →
+   数据回来时文字会横向跳一次。跨行 + 左对齐即可消除。
+   同时统一"空态要给下一步"的规矩（见下方 .diag-empty-hint）。 */
+.diag-rows > .diag-empty{ grid-column:1 / -1; text-align:left; }
+/* 空态通常包在 #diag-rows-adb / #diag-rows-link 这类子 div 里，
+   所以要让**那个子 div** 跨两列，否则它只占第 1 列，
+   文字左边缘落在卡片中线附近，看起来像"居中"。(:has 需 Chromium 105+，
+   本项目已用 color-mix（111+），可以放心用。) */
+.diag-rows--cols > div:has(> .diag-empty){ grid-column:1 / -1; }
+.diag-rows--cols > div:has(> .diag-empty) > .diag-empty{ text-align:left; }
+.diag-empty-hint{ display:block; margin-top:4px; color:var(--text-faint); font-size:12px; }
+
 /* ---- A4 空状态：padding/字号统一，且都要带"下一步"引导 ---- */
 .qempty,
 .diag-empty,
@@ -5755,7 +5868,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
   color:var(--text-faint);
 }
 .qempty{ padding:32px 8px; }
-.diag-empty{ padding:22px 16px; }   /* 诊断卡内空间窄，用略小的内边距 */
+.diag-empty{ padding:10px 16px; }   /* 2026-11-29：22→10，空态不再撑出大片空白 */
 .h5-empty{ padding:40px 12px; }
 
 /* ④ 选中色跟随强调色 */
@@ -7123,14 +7236,19 @@ body[data-navlabels="0"] .filenav-item.active::after{
               <div class="spacer"></div>
               <button class="diag-copy-card" onclick="event.stopPropagation();diagCopySection('adb')" title="复制本块">复制本块</button>
             </header>
-            <div class="diag-rows diag-rows--cols">
+            <!-- ★ 2026-11-29：连接状态卡改为单列。
+                 它只有"adb 状态"和"连通性"两块，做两列时：
+                 ① 只有 1 行数据的那块被 stretch 撑高（已修）；
+                 ② 空态落在第 2 列，文字左边缘正好在卡片中线，看起来像居中。
+                 这张卡本来就是"通不通"的总览，单列更好读。 -->
+            <div class="diag-rows">
               <div id="diag-rows-adb"></div>
               <div id="diag-rows-link"></div>
             </div>
           </section>
 
           <!-- ② 本机信息（整行 + 内部两列） -->
-          <section class="diag-card diag-card--wide" id="diag-card-pc">
+          <section class="diag-card" id="diag-card-pc">
             <header class="diag-card-head" onclick="diagToggleCard('pc')">
               <svg class="diag-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
               <span class="diag-dot ok"></span>
@@ -7144,7 +7262,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
           </section>
 
           <!-- ③ 车机信息（整行 + 内部两列） -->
-          <section class="diag-card diag-card--wide" id="diag-card-car">
+          <section class="diag-card" id="diag-card-car">
             <header class="diag-card-head" onclick="diagToggleCard('car')">
               <svg class="diag-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
               <span class="diag-dot" id="diag-car-dot"></span>
@@ -7161,7 +7279,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <!-- 2026-11-27（诊断第 6 阶段）：快照历史 + 与当前对比。
                界面曾在第 20 批删除（数据仍在 _diag.hist），这里恢复渲染入口，
                并接上已有的 diagDiffHist / diagCopyHist。 -->
-          <section class="diag-card diag-card--wide" id="diag-card-hist">
+          <section class="diag-card" id="diag-card-hist">
             <header class="diag-card-head" onclick="diagToggleCard('hist')">
               <svg class="diag-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
               <span class="diag-dot ok"></span>
@@ -7176,7 +7294,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
           </section>
 
           <!-- ⑤ 资源占用（2026-11-22 第 19 批 B2）：整行宽，含本机 + 车机两块 -->
-          <section class="diag-card diag-card--wide" id="diag-card-res">
+          <section class="diag-card" id="diag-card-res">
             <header class="diag-card-head">
               <span class="diag-dot"></span>
               <span class="diag-card-title">资源占用</span>
@@ -9852,7 +9970,9 @@ function diagRefresh(){
     _diag.carTimer = 0;
     var box = document.getElementById('diag-rows-car');
     if(box && box.textContent.indexOf('正在读取') >= 0){
-      box.innerHTML = '<div class="diag-empty">读取超时（设备未响应）</div>';
+      box.innerHTML = '<div class="diag-empty">读取超时（设备未响应）'
+        + '<span class="diag-empty-hint">检查 USB 线是否松动 / 重新插拔后点「重新检测」；'
+        + '若车机 USB 调试刚授权，需在屏幕上点「允许」</span></div>';
       diagSetHealth('car', 'warn', '车机信息超时');
     }
   }, 8000);
@@ -9872,7 +9992,9 @@ function diagRefresh(){
     _diag.linkTimer = 0;
     var lb = document.getElementById('diag-rows-link');
     if(lb && lb.textContent.indexOf('采集设备连通性') >= 0){
-      lb.innerHTML = '<div class="diag-empty">采集超时</div>';
+      lb.innerHTML = '<div class="diag-empty">连通性采集超时'
+        + '<span class="diag-empty-hint">执行 adb kill-server 后重新连接；'
+        + '或确认 5037 端口未被其他工具（如 Android Studio）占用</span></div>';
       diagSetHealth('link', 'warn', '连通性超时');
     }
   }, 8000);
@@ -11559,6 +11681,44 @@ function curPmt(){
 // 每个槽位 = 一个输出区（logbox）+ 一行输入（inputbar）。
 // slot 0 是主输入框，带 + 号按钮；点 + 追加 slot 1/2，最多 3 个。
 var _slotCount = 0;
+
+/* ★ 2026-11-29（#12）：终端空态原来是 550px 高的盒子正中放两行字，
+   信息密度接近 0，且没给任何可操作的入口。改成"起手卡"：
+   常用命令（点一下填进输入框）+ 快捷键。 */
+var EMPTY_HTML =
+  '<div class="empty-card">'
++   '<div class="t">开始使用终端</div>'
++   '<div class="d">直接敲命令即可，不认识的会原样交给设备 shell</div>'
++   '<div class="empty-sec"><b>常用</b><div class="empty-chips">'
++     '<button onclick="cmdFill(\'pm list packages -3\')">pm list packages -3</button>'
++     '<button onclick="cmdFill(\'getprop ro.product.model\')">getprop ro.product.model</button>'
++     '<button onclick="cmdFill(\'wm size\')">wm size</button>'
++     '<button onclick="cmdFill(\'dumpsys meminfo\')">dumpsys meminfo</button>'
++   '</div></div>'
++   '<div class="empty-sec"><b>快捷键</b><div class="empty-keys">'
++     '<span><kbd>Enter</kbd> 执行</span>'
++     '<span><kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span>'
++     '<span><kbd>Ctrl</kbd>+<kbd>L</kbd> 清屏</span>'
++     '<span><kbd>↑</kbd>/<kbd>↓</kbd> 历史命令</span>'
++   '</div></div>'
++ '</div>';
+
+/* 把一条常用命令填进当前可见槽位的输入框（不直接执行，让用户先看一眼） */
+function cmdFill(cmd){
+  var boxes = document.querySelectorAll('.slot');
+  var target = null;
+  for (var i = 0; i < boxes.length; i++){
+    if (boxes[i].style.display !== 'none'){ target = boxes[i]; break; }
+  }
+  if (!target && boxes.length) target = boxes[0];
+  if (!target) return;
+  var inp = target.querySelector('textarea[id^="cmd-input-"]');
+  if (!inp) return;
+  inp.value = cmd;
+  inp.focus();
+  try { inp.setSelectionRange(cmd.length, cmd.length); } catch(e){}
+  try { txAutoGrow(parseInt(inp.id.replace('cmd-input-',''), 10)); } catch(e){}
+}
 var MAX_SLOTS = 3;
 
 var _ICON_RUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="7,5 19,12 7,19" fill="currentColor" stroke="none"/></svg>';
@@ -11577,10 +11737,7 @@ function slotHTML(n){
   return '<div class="slot" id="slot-' + n + '">'
     + delBtn
     + '<div class="logbox" id="logbox-' + n + '">'
-    +   '<div class="empty" id="log-empty-' + n + '">'
-    +     '<div class="t">等待输入指令</div>'
-    +     '<div class="d">直接敲命令即可，不认识的会原样交给设备 shell</div>'
-    +   '</div>'
+    +   '<div class="empty" id="log-empty-' + n + '">' + EMPTY_HTML + '</div>'
     + '</div>'
     // 贴底跟随后，用户上翻读历史时需要一条明确的"回到底部"路径
     + '<button class="jumpbtn" id="jump-' + n + '" onclick="jumpLatest(' + n + ')">↓ 最新</button>'
@@ -11708,9 +11865,12 @@ var THEME_ORDER = ['dark', 'light', 'eye', 'glass'];
 var THEME_ICON = {
   dark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 119.8 3.5a7 7 0 0010.7 10.7z"/></svg>',
   light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.4 5.4l1.6 1.6M17 17l1.6 1.6M18.6 5.4L17 7M7 17l-1.6 1.6"/></svg>',
-  eye:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 12S5.8 5.6 12 5.6 21.8 12 21.8 12 18.2 18.4 12 18.4 2.2 12 2.2 12z"/><circle cx="12" cy="12" r="3.1"/></svg>'
+  eye:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 12S5.8 5.6 12 5.6 21.8 12 21.8 12 18.2 18.4 12 18.4 2.2 12 2.2 12z"/><circle cx="12" cy="12" r="3.1"/></svg>',
+  /* 2026-11-29：补 glass 图标。此前 THEME_ORDER 有 4 项而 THEME_ICON 只有 3 个，
+     buildThemeSeg 里 THEME_ICON[k] 得 undefined，被字符串拼成 "undefined 玻璃"。 */
+  glass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3.6" y="3.6" width="16.8" height="16.8" rx="4"/><path d="M3.6 9.2h16.8"/><path d="M8.4 3.6v5.6"/></svg>'
 };
-var THEME_TITLE = { dark: '当前：黑夜（点击切到白天）', light: '当前：白天（点击切到护眼）', eye: '当前：护眼（点击切到黑夜）' };
+var THEME_TITLE = { dark: '当前：黑夜（点击切到白天）', light: '当前：白天（点击切到护眼）', eye: '当前：护眼（点击切到玻璃）', glass: '当前：玻璃（点击切到黑夜）' };
 
 function applyTheme(name){
   if (THEME_ORDER.indexOf(name) < 0) name = 'dark';
@@ -13013,7 +13173,65 @@ var AS_GRADIENT_STOPS = [
   '#FC8A8C'
 ];
 
+/* ★ 2026-11-29（#9）：色带上混着 59 个中性色（白/灰/黑，占 192 的 31%）。
+   它们没有色相，夹在色相序列里就是一条条白色断层 —— 观感是"彩虹夹白条"，
+   而且原来的硬编码 762 色标是**按旧顺序**生成的，重排后必须运行时重建。
+   这里重排一次：有彩色按色相 → 中性色按明度（黑→白）排在末尾。
+   192 色仍全部可选，主体则是一条连续色谱。 */
+AS_ANCHORS = (function (a) {
+  var col = [], neu = [];
+  for (var i = 0; i < a.length; i++) (a[i].s >= 8 ? col : neu).push(a[i]);
+  col.sort(function (x, y) { return x.h - y.h || x.l - y.l; });
+  neu.sort(function (x, y) { return x.l - y.l; });
+  return col.concat(neu);
+})(AS_ANCHORS);
+
+function asHex2rgb(h){
+  return [parseInt(h.substr(1,2),16), parseInt(h.substr(3,2),16), parseInt(h.substr(5,2),16)];
+}
+
 function asBuildGradient(){
+  /* ★ 2026-11-29（重做）：色带改成**色相分箱平均**生成。
+     ------------------------------------------------------------------
+     为什么不再直接拿 192 个色标铺：
+       192 个颜色按色相排序后，同一个色相区间里往往有好几个只差明度的色
+       （如深蓝/亮蓝/浅蓝），相邻两色在色带上就形成"一亮一暗"的细竖条纹；
+       再加上 31% 的中性色（白/灰/黑），无论怎么插值都会出现白色断层。
+       实测放大 3 倍是条形码，1 倍也仍能看出一条条竖线。
+     做法：
+       把 360° 切成 36 箱（每 10°），每箱取该箱内所有"有彩色"锚点的
+       平均色相/饱和度/明度（S、L 做上下限约束避免发灰或过曝），
+       得到 36 个平滑色标 —— 天然连续，不含白条。
+     代价：
+       色带上的颜色与"滑块位置对应的那一个可选色"不再像素级一致。
+       但拖动时右侧的"当前色"圆点 + 色名 + HEX 会实时显示真实选中色，
+       所以不会误导；而且色带本身只是"色谱指示"，不是取色依据。 */
+  var BINS = 36, bins = [];
+  for (var b = 0; b < BINS; b++) bins.push({ n: 0, h: 0, s: 0, l: 0 });
+  for (var i = 0; i < AS_ANCHORS.length; i++){
+    var a = AS_ANCHORS[i];
+    if (a.s < 12) continue;                       // 中性色不进色带
+    var bi = Math.floor(a.h / (360 / BINS)) % BINS;
+    if (bi < 0) bi = 0;
+    var x = bins[bi];
+    x.n++; x.h += a.h; x.s += a.s; x.l += a.l;
+  }
+  var stops = [], last = null;
+  for (var k = 0; k < BINS; k++){
+    var y = bins[k], src = null;
+    if (y.n > 0){ src = { h: y.h / y.n, s: y.s / y.n, l: y.l / y.n }; last = src; }
+    else if (last) { src = last; }                 // 空箱沿用上一箱，避免断裂
+    if (!src) continue;
+    var S = Math.max(42, Math.min(88, src.s));      // 饱和度下限：防止灰蒙蒙
+    var L = Math.max(34, Math.min(74, src.l));      // 明度区间：防止过曝/过暗
+    stops.push('hsl(' + src.h.toFixed(1) + ',' + S.toFixed(0) + '%,' + L.toFixed(0) + '%) '
+               + ((k / (BINS - 1)) * 100).toFixed(2) + '%');
+  }
+  if (!stops.length) return 'linear-gradient(90deg,#D34947,#C79A3A,#4E9E9A,#3D6FB7,#8E5AA8,#D34947)';
+  return 'linear-gradient(90deg,' + stops.join(',') + ')';
+}
+
+function _unusedOldAsBuildGradient(){
   var n = AS_GRADIENT_STOPS.length;
   var stops = [];
   for (var i = 0; i < n; i++){
@@ -13863,7 +14081,7 @@ function clearLog(slot){
   box.__stick = undefined;
   var e = document.createElement('div');
   e.className = 'empty'; e.id = 'log-empty-' + slot;
-  e.innerHTML = '<div class="t">等待输入指令</div><div class="d">直接敲命令即可，不认识的会原样交给设备 shell</div>';
+  e.innerHTML = EMPTY_HTML;
   box.appendChild(e);
   var jb = document.getElementById('jump-' + slot);
   if(jb) jb.classList.remove('on');
@@ -16702,7 +16920,18 @@ setVrMode('in');
 // 收到 C# 解析出的完整文件路径，填入输入框
 function onFilePath(path){
   if(!path) return;
-  // 文件页：从资源管理器拖进来的文件直接上传到设备当前目录
+
+  /* ★ 2026-11-29（任务4）：在「文本阅读」子视图里拖入/送入一个文件，
+     正确的行为是**用编辑器打开它**。
+     之前这里不问子视图，一律走"上传到车机"分支 ——
+     设备没连时又落到终端输入框里，用户两边都看不到内容，
+     表现就是"打开外部文本无效"。 */
+  if(_tab === 'file' && typeof _fileNavCur !== 'undefined' && _fileNavCur === 'text'){
+    try { post('textopen', '', undefined, undefined, { path: path }); } catch(e){}
+    return;
+  }
+
+  // 数据互传：从资源管理器拖进来的文件直接上传到设备当前目录
   if(_tab === 'file' && _fsReady && _fs.dev && _fs.dev.path){
     fsCopy('up', _fs.dev.path, [path]);
     return;

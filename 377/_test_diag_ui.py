@@ -116,8 +116,13 @@ setTimeout(function(){
      'scrollH=' + carCard.scrollHeight + ' clientH=' + carCard.clientHeight);
 
   /* ---- 3. 两列布局（宽屏）---- */
-  ok('本机信息卡占整行（--wide）',
-     card.classList.contains('diag-card--wide'));
+  /* 2026-11-29：诊断页恢复两列。原来 5 张卡全部带 --wide（跨整行），
+     两列 Grid 形同虚设，整页 scrollHeight 1410px 要滚 2.6 屏。
+     现在只有「连接状态」通栏（它是"通不通"的总览），
+     「本机 / 车机 / 快照 / 资源」两两并排。
+     所以这里断言"**不再**是 --wide"。 */
+  ok('本机信息卡不再通栏（恢复两列）',
+     !card.classList.contains('diag-card--wide'));
   var rowBox = document.getElementById('diag-rows-pc');
   ok('本机行容器是两列网格',
      getComputedStyle(rowBox).display === 'grid', getComputedStyle(rowBox).display);
@@ -125,14 +130,15 @@ setTimeout(function(){
   var gridCols = getComputedStyle(rowBox).gridTemplateColumns;
   ok('宽屏下网格为 2 列', (gridCols.match(/px/g)||[]).length === 2, gridCols);
 
-  // 2026-11-22（第 15 批）：adb + 连通性合并成一张「连接状态」卡，占整行。
+  /* 2026-11-29：连接状态卡仍占整行（它是"通不通"的总览），
+     而本机/车机信息卡改为两列并排 —— 所以两者**不再**同宽。
+     这里断言"通栏卡明显更宽 + 信息卡约半宽"。 */
   var adbCard = document.getElementById('diag-card-adb');
-  ok('连接状态卡占整行（合并后）',
-     adbCard.classList.contains('diag-card--wide'));
+  ok('连接状态卡占整行', adbCard.classList.contains('diag-card--wide'));
   var adbW = adbCard.getBoundingClientRect().width;
   var pcW = card.getBoundingClientRect().width;
-  ok('连接状态卡与其它整行卡同宽',
-     adbW > 0 && Math.abs(adbW - pcW) < 2,
+  ok('连接状态卡通栏、本机卡两列（不再同宽）',
+     adbW > pcW * 1.5,
      'adbW=' + Math.round(adbW) + ' pcW=' + Math.round(pcW));
 
   /* ---- 4. 复制按钮常驻可见 ---- */
