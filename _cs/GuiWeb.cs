@@ -1441,17 +1441,36 @@ namespace AdbLogExport.Gui
 
         private void PushRaw(string json)
         {
+            if (json == null) return;
             try
             {
-                if (_web != null && _web.CoreWebView2 != null)
+                if (_web == null)
                 {
-                    PushOnUi(json);
+                    GuiEntry.Trace("PushRaw 丢弃（_web 未创建）");
                     return;
                 }
-                /* 2026-11-29：原来这里静默返回 —— 页面还没就绪时推的消息会**无声消失**，
-                   表现就是"操作了但界面没反应"。文本导入排了三轮都定位不到，
-                   就是因为这条链路上一个痕迹都没留。 */
-                GuiEntry.Trace("PushRaw 丢弃（web/CoreWebView2 未就绪）");
+                /* ★★ 2026-11-29：文本阅读"打不开"的**真正原因**
+                   --------------------------------------------------------------
+                   这里原来写的是：
+                       if (_web != null && _web.CoreWebView2 != null) PushOnUi(json);
+                   CoreWebView2 的 getter **只能在 UI 线程访问**。而本方法的调用方
+                   全在后台线程（ReadTextFile 的读盘线程、RunTextSave 的保存线程），
+                   于是每次都在这里抛：
+                       InvalidOperationException: CoreWebView2 can only be accessed
+                       from the UI thread
+                   然后被外层 catch 吞掉 —— **消息从未发出**，页面一片安静。
+
+                   现场日志（修前）：
+                     21:07:20 textfile: 读到 244 字符 / 685 字节 / UTF-8
+                     21:07:20 textfile: 已推送                ← 其实没推出去
+                     gui_error.log: [PushRaw] CoreWebView2 can only be accessed from the UI thread
+
+                   所以"选完文件没反应""拖进来没反应""保存没提示"是同一个 bug，
+                   而且从文本编辑器上线起就一直是坏的（7 个 PushRaw 全中）。
+
+                   修法：这里只判 _web 是否创建，**线程切换一律交给 PushOnUi**
+                   （它内部用 InvokeRequired + BeginInvoke，那才是安全入口）。 */
+                PushOnUi(json);
             }
             catch (Exception ex) { GuiEntry.Dump("PushRaw", ex); }
         }
@@ -1480,6 +1499,15 @@ namespace AdbLogExport.Gui
             try
             {
                 if (_web == null) return;
+                /* 2026-11-29：句柄还没创建时，InvokeRequired 在部分情况下会返回 false，
+                   于是走到 else 分支直接在后台线程访问 CoreWebView2 → 抛
+                   "can only be accessed from the UI thread"。这里先挡一道。
+                   （窗口创建完成前的推送本来也送不到，留个痕迹即可。） */
+                if (!_web.IsHandleCreated)
+                {
+                    GuiEntry.Trace("PushOnUi 丢弃（窗口句柄未创建）");
+                    return;
+                }
 
                 if (_web.InvokeRequired)
                 {
