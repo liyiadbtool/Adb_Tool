@@ -135,9 +135,15 @@ setTimeout(function(){
 
   var cols = document.querySelector('#diag-scroll .diag-cols');
   ok('诊断页分栏容器存在（.diag-cols）', !!cols);
-  ok('宽屏下为 2 列',
-     cols && getComputedStyle(cols).columnCount === '2',
-     cols ? getComputedStyle(cols).columnCount : 'no-node');
+  /* 2026-11-29 第二轮：多列改**固定两列栅格**。
+     多列会在内容变化时移动"分栏点"，卡片跨列搬家（点开资源占用，车机信息会跳位）。
+     栅格给每张卡固定座位。 */
+  var colsTpl = cols ? getComputedStyle(cols).gridTemplateColumns : '';
+  ok('宽屏下为 2 列（栅格）',
+     (colsTpl.match(/px/g) || []).length === 2, colsTpl);
+  ok('同一行两张卡等高（align-items:stretch）',
+     cols && getComputedStyle(cols).alignItems === 'stretch',
+     cols ? getComputedStyle(cols).alignItems : 'no-node');
 
   var adbCard = document.getElementById('diag-card-adb');
   ok('连接状态卡不再通栏（与其它卡等宽）',
@@ -163,6 +169,19 @@ setTimeout(function(){
       if (secondColLeft !== null && Math.abs(l2 - secondColLeft) < 2) rightCount++; else leftCount++;
     }
   }
+  /* 用户反馈：点开「资源占用」，车机信息会位移（多列重排导致）。栅格下应恒为 0。 */
+  (function(){
+    var car = document.getElementById('diag-card-car');
+    var res = document.getElementById('diag-card-res');
+    if (!car || !res) return;
+    var t0 = car.getBoundingClientRect().top;
+    res.classList.remove('folded');
+    var t1 = car.getBoundingClientRect().top;
+    ok('展开资源占用后车机信息不位移', Math.abs(t1 - t0) < 1,
+       'shift=' + Math.round(t1 - t0));
+    res.classList.add('folded');
+  })();
+
   ok('诊断页共 6 个块、两列各 3 个',
      blocks.length === 6 && leftCount === 3 && rightCount === 3,
      'blocks=' + blocks.length + ' L=' + leftCount + ' R=' + rightCount);

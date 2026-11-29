@@ -170,10 +170,10 @@ function runAll(){
   ok('★ 没有 contain:layout', css.indexOf('contain:layout') < 0);
 
   /* ============ S5 两列 + scroll ============
-     2026-11-29（用户要求）：改成两列瀑布流（.diag-cols column-count:2），
+     2026-11-29（用户要求）：改成两列瀑布流（.diag-cols 固定两列栅格），
      外层 .diag-scroll 只负责滚动。原因见 _test_diag_ui 里的说明。 */
-  ok('★ 两列瀑布流（.diag-cols column-count:2）',
-     /\.diag-cols\{[^}]*column-count:2/.test(css));
+  ok('★ 两列瀑布流（.diag-cols 固定两列栅格）',
+     /\.diag-cols\{[^}]*grid-template-columns:repeat\(2/.test(css));
   /* 2026-11-23（第 24 批）：改回 auto，由 scrollbar-gutter:stable 预留位置
      （避免了"诊断页永远显示一条空轨道"的观感问题）。 */
   ok('★ 诊断页用 auto + gutter 预留',

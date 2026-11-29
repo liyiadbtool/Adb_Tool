@@ -3783,7 +3783,13 @@ body::after{
 .tb-status > .wadb:hover,
 .tb-status > .logpill:hover,
 .tb-status > .device:hover{ background:var(--well); }
-.tb-status > .rootpill:focus-visible,
+/* 2026-11-29（用户反馈）：root 胶囊原来用 2px var(--accent) 画焦点环。
+   用户把强调色设成暖白 #EEE6DA，于是一圈 2px 白框看着像"被白色方块选中"。
+   root 是**状态指示**不是输入控件，焦点只需要"能看出在哪"，不需要抢眼：
+   改成 1px 中性描边 + 更大偏移（键盘用户仍能定位，日常不刺眼）。 */
+.tb-status > .rootpill:focus-visible{
+  outline:1px solid var(--border-strong);outline-offset:2px;
+}
 .tb-status > .wadb-btn:focus-visible,
 .tb-status > .logpill:focus-visible,
 .tb-status > .device:focus-visible{
@@ -5281,18 +5287,24 @@ body[data-navlabels="0"] .filenav-item.active::after{
      对这种"状态面板"是合理的（每列各自成组）。 */
   display:block;
 }
+/* ★ 2026-11-29（第二轮）：多列改成**固定两列栅格**。
+   多列（column-count）有个致命副作用：内容一变高，浏览器的"分栏点"就变，
+   卡片会在左右列之间**搬家** —— 点开「资源占用」时车机信息突然跳到左边，
+   就是这个。栅格每张卡有固定座位，永远不会换列。
+   同时 align-items:stretch 让同一行的两张卡**等高**（用户要求），
+   短卡在行内被拉齐，行与行之间也就没有缝隙了。 */
 .diag-cols{
-  column-count:2;
-  column-gap:12px;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  align-items:stretch;
 }
-.diag-cols > *{
-  break-inside:avoid;
-  -webkit-column-break-inside:avoid;
-  page-break-inside:avoid;
-  margin:0 0 12px;
-}
+.diag-cols > *{ margin:0; }
+/* 基础规则是 align-self:start（内容高度），这里覆盖成拉伸以对齐同行 */
+.diag-cols > .diag-card,
+.diag-cols > .diag-verdict{ align-self:stretch; }
 @media (max-width:900px){
-  .diag-cols{ column-count:1; }
+  .diag-cols{ grid-template-columns:1fr; }
 }
 /* 窄窗口才降单列（只有一个明确断点，远离常见窗口宽度） */
 @media (max-width: 900px){
@@ -6197,7 +6209,11 @@ body[data-navlabels="0"] .filenav-item.active::after{
     <!-- 四个状态圆点：只画点不写字，语义靠 hover 即时 tooltip（见 _v13.js） -->
     <div class="tb-status" id="tb-status">
     <!-- root 指示按钮（问题3）：未 root 红 / 已 root 绿 / 点击即提权 -->
-    <button class="rootpill no disabled" id="root-pill" onclick="onRootClick()" title="未 root，点击执行 adb root">
+    <!-- 2026-11-29：tabindex="-1" —— 它是**状态指示**不是输入控件。
+                 留在 Tab 序列里，WebView2 一加载就把焦点给它，
+                 于是画出一圈焦点环（强调色是暖白时像"白色方块选中"）。
+                 root 提权在诊断页也有入口，去掉不影响可达性。 -->
+    <button class="rootpill no disabled" id="root-pill" tabindex="-1" onclick="onRootClick()" title="未 root，点击执行 adb root">
       <span class="rdot"></span><span class="rtxt" id="root-txt">root</span>
     </button>
     <!-- 无线 adb（2026-11-27 D17：入口已并入右边「设备」胶囊，这里只留 DOM 壳）。
@@ -14736,6 +14752,9 @@ function setRootState(rooted, online, unknown){
 }
 
 function onRootClick(){
+  /* 2026-11-29：点完就把焦点还给页面，别让焦点环一直挂在胶囊上
+     （用户会以为那是"选中状态"）。 */
+  try { var _rp = document.getElementById('root-pill'); if(_rp) _rp.blur(); } catch(e){}
   if(_rootBusy) return;
   // 已经是 root 就别再点（避免无意义地重启 adbd）
   if(_rooted === true){ post('rootprobe'); return; }
@@ -21339,6 +21358,23 @@ function txSessionRestore(){
    所以"关掉程序再打开，文本阅读里打开过的文件就没了"。这里补上启动恢复。
    延时 1.2s：等页面骨架与 C# 双向通道都就绪。
    另外挂 beforeunload 再存一次（关窗口时 tab 状态最完整）。 */
+(function killAutoFocusRing(){
+  /* 2026-11-29（用户反馈）：标题栏左上那个"白色方块"其实是 root 胶囊的焦点环。
+     页面加载后 WebView2 会把焦点给第一个可聚焦元素（就是 .rootpill），
+     :focus-visible 于是画出一圈 outline；而用户的强调色是暖白 #EEE6DA，
+     看起来就像"root 被白色方块选中"。
+     处理：页面就绪后若焦点落在标题栏状态区，主动 blur 掉。
+     不影响键盘导航 —— 用户按 Tab 走到这里时焦点环照常出现。 */
+  function clearTitlebarFocus(){
+    try{
+      var a = document.activeElement;
+      if (a && a.closest && a.closest('.tb-status')) a.blur();
+    }catch(e){}
+  }
+  if (document.readyState === 'complete') setTimeout(clearTitlebarFocus, 300);
+  else window.addEventListener('load', function(){ setTimeout(clearTitlebarFocus, 300); });
+})();
+
 (function txSessionBoot(){
   function go(){ setTimeout(function(){ try { txSessionRestore(); } catch (e) {} }, 1200); }
   if (document.readyState === 'complete') go();
