@@ -135,6 +135,10 @@ function runAll(){
 
   /* ============ S2 资源占用分栏 ============ */
   switchTab('diag');
+  /* 2026-11-29（用户要求）：资源占用只在「开始采样」后渲染。
+     先断言未采样时的空态，再开采样验证数值 —— 否则下面的断言测的是"被删掉的行为"。 */
+  ok('★ 未采样时只显示空态', !!document.querySelector('#diag-rows-res .diag-empty'));
+  _diag.sampling = true;
   top5OnData({
     host:{ok:true, cores:8, freeCpu:64.8, freeMem:5.2,
           cpu:[{n:'chrome', v:12.5}], mem:[{n:'chrome', v:1024.0}]},

@@ -2113,10 +2113,32 @@ namespace AdbLogExport.Gui
                         }
                         if (replaced != html)
                         {
+                            /* ★ 2026-11-29：文件名必须**稳定**（原来带 Process.Id）。
+                               原因：页面是 file:// 加载的，路径一变，页面 origin 就跟着变，
+                               localStorage 里的东西（文本阅读会话 / 诊断折叠状态 / H5 书签）
+                               下次启动就读不到了 —— 用户反馈"关掉再开，打开的文本就没了"。
+                               改成固定名后，配置文件只影响内容、不再影响 origin。
+                               缓存由 Navigate 的 ?v=<文件时间> 参数解决，不依赖文件名。 */
                             string tmp = System.IO.Path.Combine(
-                                System.IO.Path.GetTempPath(),
-                                "adb_Tool_ui_" + System.Diagnostics.Process.GetCurrentProcess().Id + ".html");
-                            System.IO.File.WriteAllText(tmp, replaced, new System.Text.UTF8Encoding(false));
+                                System.IO.Path.GetTempPath(), "adb_Tool_ui.html");
+                            System.Text.UTF8Encoding enc8 = new System.Text.UTF8Encoding(false);
+                            try
+                            {
+                                // 先写 .tmp 再替换：避免"另一个实例正好读到半截文件"
+                                string tmpW = tmp + ".tmp";
+                                System.IO.File.WriteAllText(tmpW, replaced, enc8);
+                                if (System.IO.File.Exists(tmp))
+                                {
+                                    try { System.IO.File.Replace(tmpW, tmp, null); }
+                                    catch
+                                    {
+                                        System.IO.File.Copy(tmpW, tmp, true);
+                                        try { System.IO.File.Delete(tmpW); } catch { }
+                                    }
+                                }
+                                else System.IO.File.Move(tmpW, tmp);
+                            }
+                            catch { System.IO.File.WriteAllText(tmp, replaced, enc8); }
                             uiPathForLoad = tmp;
                             App.Trace("accent: 已把 ui.html 默认 data-accent 替换为 " + acc
                                       + "（临时副本 " + tmp + "）");

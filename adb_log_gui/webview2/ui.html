@@ -6561,13 +6561,14 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <div class="apk-panel" id="apk-panel" style="display:none;">
             <!-- T7（2026-11-19）：包名可以直接手输 —— 与下拉互为备份，**输入框优先**。
                  刻意单独占一行：下拉自己带过滤框，并排会被误认为"又一个过滤框"。 -->
+            <!-- 2026-11-29（用户要求）：包名输入框与「选择应用」下拉放在**同一行**。
+                 原来各占一整行，垂直空间白浪费一半；两个控件都是 flex:1，平分即可。
+                 五个动作按钮仍在第二行（挤在一行会到 1080 宽时截断）。
+                 非法包名提示跟在行尾（.apk-pkghint 是 flex:0 0 auto，只在有内容时出现）。 -->
             <div class="apk-row apk-pkgrow">
               <input id="apk-pkg-input" class="apk-pkg" autocomplete="off" spellcheck="false"
                      placeholder="或直接输入包名，如 com.example.app（回车查询）"
                      oninput="apkPkgInput()" onkeydown="apkPkgKey(event)" onpaste="apkPkgPaste(event)">
-              <span class="apk-pkghint" id="apk-pkg-hint"></span>
-            </div>
-            <div class="apk-row">
               <div class="apk-select" id="apk-select">
                 <button class="apk-selbtn" id="apk-selbtn" onclick="toggleApkDrop(event)" title="选择要操作的应用">
                   <span class="apk-seltext ph" id="apk-seltext">选择应用</span>
@@ -6579,6 +6580,9 @@ body[data-navlabels="0"] .filenav-item.active::after{
                   <div class="apk-list" id="apk-list"></div>
                 </div>
               </div>
+              <span class="apk-pkghint" id="apk-pkg-hint"></span>
+            </div>
+            <div class="apk-row">
               <button class="btn" id="apk-btn-clear" onclick="apkAct('clear')" disabled>清理数据</button>
               <button class="btn" id="apk-btn-kill" onclick="apkAct('kill')" disabled>关闭进程</button>
               <button class="btn" id="apk-btn-query" onclick="apkQuerySel()" disabled title="查询选中应用：名称 / 版本 / 包名 / 路径 / pid">查询</button>
@@ -7462,16 +7466,23 @@ body[data-navlabels="0"] .filenav-item.active::after{
 
           <!-- ⑤ 资源占用（2026-11-22 第 19 批 B2）：整行宽，含本机 + 车机两块 -->
           <section class="diag-card" id="diag-card-res">
-            <header class="diag-card-head">
+            <!-- 2026-11-29（用户要求）：支持收起 —— 与其它卡一致（点标题栏折叠，
+                 状态存 localStorage）。注意按钮要 stopPropagation，否则点「开始采样」
+                 会顺手把卡片折起来。 -->
+            <header class="diag-card-head" onclick="diagToggleCard('res')">
+              <svg class="diag-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
               <span class="diag-dot"></span>
               <span class="diag-card-title">资源占用</span>
-              <span class="diag-card-note">本机 + 车机 · 3 秒刷新</span>
+              <span class="diag-card-note">本机 + 车机 · 10 秒刷新</span>
               <div class="spacer"></div>
               <button class="btn ghost sm" id="diag-sample-btn"
                       onclick="event.stopPropagation();diagToggleSample()">开始采样</button>
             </header>
             <div class="diag-rows" id="diag-rows-res">
-              <div class="diag-empty">点「开始采样」后才开始测量（避免平时占用性能）</div>
+              <!-- 2026-11-29：空态与 JS 里 renderRes 的那份保持同一文案 -->
+              <div class="diag-empty">未开启采样（点「开始采样」，每 10 秒刷新一次）
+                <span class="diag-empty-hint">CPU / 内存 / TOP5 只在采样期间采集，避免平时占用性能</span>
+              </div>
             </div>
           </section>
 
@@ -9940,7 +9951,8 @@ function diagLoadFold(){
     var raw = localStorage.getItem(DIAG_FOLD_KEY);
     if(raw) set = JSON.parse(raw) || {};
   } catch(e){ set = {}; }
-  ['adb','link','pc','car','hist'].forEach(function(k){
+  /* 2026-11-29：加入 'res'（用户要求资源占用卡也能收起） */
+  ['adb','link','pc','car','hist','res'].forEach(function(k){
     var el = document.getElementById('diag-card-' + k);
     if(el) el.classList.toggle('folded', !!set[k]);
   });
@@ -10015,7 +10027,7 @@ function diagToggleCard(k){
   if(!el) return;
   el.classList.toggle('folded');
   var set = {};
-  ['adb','link','pc','car','hist'].forEach(function(x){
+  ['adb','link','pc','car','hist','res'].forEach(function(x){
     var e = document.getElementById('diag-card-' + x);
     if(e && e.classList.contains('folded')) set[x] = 1;
   });
@@ -10991,6 +11003,10 @@ function diagStartSample(){
 function diagStopSample(){
   _diag.sampling = false;
   if(_diag.timer){ clearInterval(_diag.timer); _diag.timer = 0; }
+  /* 2026-11-29：把上一轮的数字一起丢掉。否则「停止 → 切走 → 再进来」时，
+     残留的 _top5 会让人以为还在采样。 */
+  try { _top5.host = null; _top5.car = null; } catch(e){}
+  _diag.lastCpu = -1; _diag.lastMem = 0;
   var btn = document.getElementById('diag-sample-btn');
   if(btn){ btn.textContent = '开始采样'; btn.classList.remove('primary'); }
   var box = document.getElementById('diag-rows-res');
@@ -13633,6 +13649,17 @@ function renderRes(){
   var box = document.getElementById('diag-rows-res');
   if (!box) return;
 
+  /* ★ 2026-11-29（用户要求）：不点「开始采样」就不要显示任何数字。
+     这里是最可靠的兜底 —— 不管谁调的 renderRes（回包 / 定时器 / 重渲染），
+     只要没在采样就只给空态。
+     顺带的好处：这是全应用唯一周期性跑 WMI + adb top 的地方，
+     不采样时连"顺手刷一次"都不该发生。 */
+  if (typeof _diag === 'undefined' || !_diag.sampling){
+    box.innerHTML = '<div class="diag-empty">未开启采样（点「开始采样」，每 10 秒刷新一次）'
+                  + '<span class="diag-empty-hint">CPU / 内存 / TOP5 只在采样期间采集，避免平时占用性能</span></div>';
+    return;
+  }
+
   var host = _top5.host;
   var car = _top5.car;
   // 2026-11-23（第 20 批 S2）：左本机 / 右车机，两栏并排
@@ -13705,6 +13732,10 @@ function renderRes(){
 /* C# 回包 */
 function top5OnData(msg){
   if (!msg) return;
+  /* 2026-11-29：未采样时直接丢弃。
+     原来这里没有守卫，diagRefresh() 进页面时顺手发的一次 diagtop5 就会把
+     上一次的数字（或刚采到的一次）画到卡片上 —— 用户看到"没点开始采样却有数据"。 */
+  if (typeof _diag === 'undefined' || !_diag.sampling) return;
   _top5.host = msg.host || null;
   _top5.car = msg.car || null;
   // 连带本应用自身的占用一起刷新（它由 diagsample 通道单独回来）
@@ -21206,11 +21237,17 @@ function txSessionSave(){
     var docs = [];
     for (var i = 0; i < TX_DOCS.length; i++){
       var d = TX_DOCS[i];
-      if (d && d.path) docs.push({ path: d.path, name: d.name, sel: d.sel ? d.sel[0] : 0 });
+      if (!d) continue;
+      var item = { path: d.path || '', name: d.name, sel: d.sel ? d.sel[0] : 0, scroll: d.scroll || 0 };
+      /* 2026-11-29：未保存的新文档原来完全不记（只记有 path 的）。
+         用户"新建一个写了几行，关掉就没了"会当成 bug。这里把内容也带上，
+         上限 200 KB（localStorage 一共只有 5 MB，不能无限塞）。 */
+      if (!d.path && d.text && d.text.length <= 200000) item.text = d.text;
+      if (d.path || item.text) docs.push(item);
     }
     localStorage.setItem(TX_SESSION_KEY, JSON.stringify({
-      docs: docs,
-      cur: 0,
+      docs: docs.slice(0, 8),          // 最多 8 个，避免启动时一片标签
+      cur: (_txCur >= 0 && _txCur < 8) ? _txCur : 0,
       ts: Date.now()
     }));
   } catch (e) {}
@@ -21218,19 +21255,53 @@ function txSessionSave(){
 
 function txSessionRestore(){
   try {
+    if (window.__txRestored) return;
+    window.__txRestored = true;
     var raw = localStorage.getItem(TX_SESSION_KEY);
     if (!raw) return;
     var o = JSON.parse(raw);
     if (!o || !o.docs || !o.docs.length) return;
-    // 超过 7 天不恢复，避免打开一堆过期文件
-    if (o.ts && (Date.now() - o.ts) > 7*24*3600*1000) return;
-    for (var i = 0; i < o.docs.length; i++){
+    // 超过 30 天不恢复，避免打开一堆过期文件
+    if (o.ts && (Date.now() - o.ts) > 30*24*3600*1000) return;
+
+    for (var i = 0; i < o.docs.length && i < 8; i++){
       var d = o.docs[i];
-      if (!d || !d.path) continue;
-      post('textopen', '', undefined, undefined, { path: d.path, name: d.name || '' });
+      if (!d) continue;
+      if (d.path){
+        // 有路径：交给 C# 重新读盘（编码自动探测）
+        post('textopen', '', undefined, undefined, { path: d.path, name: d.name || '' });
+      } else if (typeof d.text === 'string'){
+        // 没路径：内容直接恢复成"未保存"文档，并复用那个空白壳
+        var nd = null;
+        if (TX_DOCS.length === 1 && !TX_DOCS[0].path && !TX_DOCS[0].dirty && !TX_DOCS[0].text){
+          nd = TX_DOCS[0];
+        } else {
+          nd = { id: ++_txSeq, name: d.name || ('未命名-' + TX_DOCS.length + '.txt'),
+                 path: '', enc: 'UTF-8', eol: 'CRLF', dirty: true, text: '',
+                 sel: [0, 0], scroll: 0 };
+          TX_DOCS.push(nd);
+        }
+        nd.name = d.name || nd.name;
+        nd.text = d.text;
+        nd.dirty = true;         // 没落过盘 → 明确标记未保存，别让人以为已存
+      }
     }
+    txRenderTabs();
+    var want = (typeof o.cur === 'number' && o.cur >= 0 && o.cur < TX_DOCS.length) ? o.cur : 0;
+    if (TX_DOCS.length){ _txCur = want; txRenderTabs(); txLoad(); }
   } catch (e) {}
 }
+
+/* ★ 2026-11-29：txSessionRestore 原来**只定义、从来没被调用**（全文件搜不到调用点），
+   所以"关掉程序再打开，文本阅读里打开过的文件就没了"。这里补上启动恢复。
+   延时 1.2s：等页面骨架与 C# 双向通道都就绪。
+   另外挂 beforeunload 再存一次（关窗口时 tab 状态最完整）。 */
+(function txSessionBoot(){
+  function go(){ setTimeout(function(){ try { txSessionRestore(); } catch (e) {} }, 1200); }
+  if (document.readyState === 'complete') go();
+  else window.addEventListener('load', go);
+  window.addEventListener('beforeunload', function(){ try { txSessionSave(); } catch (e) {} });
+})();
 
 function txReopen(){
   var d = txDoc();
