@@ -563,7 +563,14 @@ namespace AdbLogExport
 
         private static string DefaultOutDir(string kind)
         {
-            string root = Path.Combine(DesktopPath(), "logcat");
+            /* 2026-11-30（用户要求 #7.1）：设置里可以改"导出根目录"。
+               为空时仍用 桌面\logcat（老行为，老用户的路径不会变）。 */
+            string root;
+            string customRoot = App.EXPORT_ROOT;
+            if (!string.IsNullOrEmpty(customRoot) && Directory.Exists(customRoot))
+                root = customRoot;
+            else
+                root = Path.Combine(DesktopPath(), "logcat");
 
             // 日期层：用本地时间，yyyy-MM-dd（与用户口径一致）
             string day = DateTime.Now.ToString("yyyy-MM-dd");

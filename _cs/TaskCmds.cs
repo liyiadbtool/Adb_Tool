@@ -2234,6 +2234,42 @@ namespace AdbLogExport
             }
         }
 
+        // :sysdlog [行数]  系统日志（logcat 全缓冲）→ 桌面\logcat\<日期>\logs\system_时间.txt
+        //  2026-11-30（用户要求 #3）：原来这张卡只是 `am start` 打开车机上的日志 App，
+        //  不产出文件。现在改成把系统侧缓冲拉下来落盘，默认路径与其它导出统一。
+        private static void DoSysDlog(string argRaw)
+        {
+            if (!RequireDevice("")) return;
+
+            int lines = 4000;
+            int.TryParse((argRaw ?? "").Trim(), out lines);
+            if (lines <= 0 || lines > 200000) lines = 4000;
+
+            string dst = OutDir("logs");
+            string file = Path.Combine(dst, "system_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".txt");
+            Echo("logcat", "-b all -v time -d -t " + lines + "  →  " + file);
+
+            string o = "", e = "";
+            AdbCall(new List<string> { "logcat", "-b", "all", "-v", "time", "-d", "-t", lines.ToString() }, out o, out e);
+
+            string txt = o ?? "";
+            /* 部分老固件不支持 -b all，退化成默认缓冲再取一次 */
+            if (txt.Trim().Length == 0)
+                AdbCall(new List<string> { "logcat", "-v", "time", "-d", "-t", lines.ToString() }, out txt, out e);
+
+            if ((txt ?? "").Trim().Length == 0)
+            {
+                CMD_OK = false;
+                Fail("没抓到内容" + ((e ?? "").Trim().Length > 0 ? "：" + FirstLine(e) : ""));
+                return;
+            }
+            if (WriteTextFile(file, txt))
+            {
+                CMD_OK = true;
+                Ok("已保存 " + txt.Split('\n').Length + " 行 → " + file);
+            }
+        }
+
         // 写文本文件；失败统一报错（不吞异常）
         private static bool WriteTextFile(string file, string text)
         {

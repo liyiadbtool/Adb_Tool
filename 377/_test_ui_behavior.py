@@ -758,11 +758,13 @@ BEHAVIOR = r"""
            st* 命令本身仍在 cmds.ini 里，终端照旧可用；卡片入口改为落桌面 logcat 日期目录。
            所以这里允许这两种形态二选一。 */
         ok('ST 8 条命令已并入指令执行（日志两条已改为内置 :logall/:tcpdump）',
-           ['stsyslog','stxyon','stxyoff','stvin','stlogset','stengmode'].every(function(c){
+           ['stxyon','stxyoff','stvin','stlogset','stengmode'].every(function(c){
               return stCmdStr.indexOf(c) >= 0;
             }) && (
-              (stCmdStr.indexOf('stlogall') >= 0 && stCmdStr.indexOf('sttcpdump') >= 0)
-              || (stCmdStr.indexOf(':logall') >= 0 && stCmdStr.indexOf(':tcpdump') >= 0)
+              (stCmdStr.indexOf('stlogall') >= 0 && stCmdStr.indexOf('sttcpdump') >= 0
+               && stCmdStr.indexOf('stsyslog') >= 0)
+              || (stCmdStr.indexOf(':logall') >= 0 && stCmdStr.indexOf(':tcpdump') >= 0
+                  && stCmdStr.indexOf(':sysdlog') >= 0)
             ), stCmdStr.slice(-120));
         ok('ST 开启/关闭坐标成对',
            stCmdStr.indexOf('stxyon') >= 0 && stCmdStr.indexOf('stxyoff') >= 0);

@@ -328,6 +328,7 @@ namespace AdbLogExport
             // :logall [行数]   抓 logcat 缓冲并落桌面\logcat\<日期>\logs
             // :tcpdump [包数]  设备侧抓包并落桌面\logcat\<日期>\tcpdump
             if (n == "logall") { DoLogAll(arg); return; }
+            if (n == "sysdlog" || n == "sysdumplog") { DoSysDlog(arg); return; }
             if (n == "tcpdump") { DoTcpdump(arg); return; }
             if (n == "pki" || n == "pkienv") { DoPkiEnv(arg); return; }
             if (n == "pkipull" || n == "pkilog") { DoPkiLog(); return; }

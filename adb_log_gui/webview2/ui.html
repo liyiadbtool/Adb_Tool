@@ -941,7 +941,12 @@ body{
    宽度与记录里的 .t / .badge / .d 一字不差，所以每个标签都正对着
    自己那一列字段，上下严格成列。右栏「输出」对记录的 .fb-right。 */
 /* 表头外框：border-left 用 2px 透明占位，原因见下 */
-.fb-head{position:sticky;top:0;z-index:2;display:flex;align-items:flex-start;padding:5px 16px;font-size:11px;line-height:14px;color:var(--text-faint);border-bottom:1px solid var(--border);border-left:2px solid transparent;background:var(--surface-2);}
+.fb-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;padding:4px 16px;min-height:29px;
+  font-size:11px;line-height:14px;color:var(--text-faint);border-bottom:1px solid var(--border);
+  border-left:2px solid transparent;background:var(--surface-2);}
+/* 2026-11-30（用户反馈 #8）：表头改单行后，右侧按钮组压到了第一条记录上。
+   根因：全局 `.fbtn{min-height:32px}` 让按钮实际 32px 高，表头只有 25px。
+   这里把表头内按钮收到 21px 并垂直居中 —— 不溢出，表头仍比原来的两行矮。 */
 /* 【像素级对齐的关键】.fb-row 带 border-left:2px（成功/失败色条），
    所以记录的内容盒 = 行宽 - 32(padding) - 2(border)。表头最初只在 .hl 上加
    了那 2px，导致两者 flex-basis 46% 的**基数不同**，右栏起点差 0.9~1.1px。
@@ -1460,7 +1465,9 @@ body{
 .qempty{grid-column:1 / -1;padding:28px 4px;text-align:center;color:var(--text-faint);font-size:13px;}
 
 /* 反馈区操作条 */
-.fb-acts{position:absolute;right:10px;top:3px;display:flex;gap:4px;z-index:3;}
+.fb-acts{position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  display:flex;gap:4px;z-index:3;}
+.fb-acts .fbtn{height:21px;min-height:21px;line-height:19px;padding:0 8px;}
 .fbtn{
   height:20px;padding:0 7px;border:1px solid var(--border);border-radius:var(--r-2);
   background:var(--surface-2);color:var(--text-faint);
@@ -2371,6 +2378,15 @@ html[data-winmax="1"] .rz{display:none;}
 }
 .set-btn svg{width:17px;height:17px;}
 .set-btn.on{background:var(--well);color:var(--text);}
+/* 2026-11-30（设置新增项）：一行 key-value + 一行按钮 + 下拉 */
+.set-kv{display:flex;align-items:center;gap:10px;margin:2px 0 6px;font-size:12px;min-width:0}
+.set-kv-k{flex:0 0 auto;color:var(--text-faint)}
+.set-kv-v{flex:1 1 auto;min-width:0;color:var(--text-dim);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.set-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.set-sel{height:28px;padding:0 8px;border-radius:var(--r-2);border:1px solid var(--border);
+  background:var(--well);color:var(--text-dim);font-family:inherit;font-size:12px;outline:none}
+.set-sel:focus-visible{border-color:var(--accent)}
 /* 2026-11-30（用户反馈 #5）：设置入口不再跟随强调色。
    强调色是"可执行 / 当前选中"的信号，设置是个中性入口，染成强调色会抢注意力，
    而且换一套强调色它就跟着变，像"被选中了"。统一用主题文字色。 */
@@ -2587,6 +2603,24 @@ html[data-winmax="1"] .rz{display:none;}
 .btn.danger:hover{background:var(--err-soft-hover);color:var(--err);}
 
 /* ---------------- §5 使用说明 ---------------- */
+/* ===== 2026-11-30：信息型卡片（点击只弹说明，不执行命令） ===== */
+.info-body{padding:16px 20px 2px}
+.info-steps{list-style:none;margin:0;padding:0;counter-reset:st}
+.info-steps li{position:relative;padding-left:28px;margin-bottom:11px;
+  font-size:13px;color:var(--text);line-height:1.7}
+.info-steps li::before{counter-increment:st;content:counter(st);
+  position:absolute;left:0;top:2px;width:19px;height:19px;border-radius:50%;
+  display:grid;place-items:center;font-size:10.5px;font-weight:600;
+  color:var(--text-faint);background:var(--well);border:1px solid var(--border)}
+.info-body code{font-family:var(--font-mono);font-size:12px;padding:1px 6px;margin:0 1px;
+  border-radius:var(--r-1);background:var(--well);border:1px solid var(--border);color:var(--text)}
+.info-note{margin:4px 0 2px;padding:10px 12px;border-radius:var(--r-2);
+  background:var(--well);border:1px solid var(--border);
+  font-size:12px;color:var(--text-dim);line-height:1.75}
+.info-foot{display:flex;gap:8px;align-items:center;padding:14px 20px 16px;
+  border-top:1px solid var(--border);margin-top:14px}
+.qcard.info .qico{opacity:.9}
+
 .help-mask{
   position:fixed;inset:0;z-index:130;background:var(--scrim);
   display:flex;align-items:center;justify-content:center;
@@ -5355,7 +5389,9 @@ body[data-navlabels="0"] .filenav-item.active::after{
 /* 连接状态卡只有 1~2 行，不需要任何占位（它的数据是同步回来的，不会跳） */
 #diag-card-adb, #diag-card-adb:not(.folded){ min-height: 0; }
 #diag-card-adb [id^="diag-rows-"]:empty{ min-height: 0; }
-.diag-card.folded{ min-height: 0 !important; }
+/* 2026-11-30：折叠态给一个下限（标题栏高度），保证任何时候都看得见一张卡的"存在"。
+   0 的时候一旦标题栏被挤掉，卡就彻底消失了（用户反馈"卡片被隐藏"）。 */
+.diag-card.folded{ min-height: 40px !important; }
 .diag-card{
   /* 第 19 批：宽度交给 Grid 分配（原来 calc(50% - 6px) + 断点是跳变根源） */
   min-width:0;
@@ -7419,6 +7455,11 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <!-- 2026-11-27（D17）：导出成文件。格式跟左边 #diag-fmt 走（txt/md/json），
                落盘由 C# 的 SaveFileDialog 负责（kind=diagexport）。 -->
           <button class="btn ghost sm" onclick="diagExport()" title="把诊断结果导出成文件（按左侧格式）">导出文件</button>
+          <!-- 2026-11-30（用户反馈 #1）：用户反馈"操作后其它卡片被隐藏"。
+               无论根因是折叠状态残留还是别的原因，先给一个一键恢复入口 ——
+               折叠状态存在 localStorage 里，跨版本/跨窗口可能残留，用户没处可点。
+               这个按钮清空折叠记录并把所有卡展开。 -->
+          <button class="btn ghost sm" onclick="diagExpandAll()" title="展开所有信息卡片（清空折叠状态）">全部展开</button>
           <button class="btn primary sm" onclick="diagSaveSnapshot()"
                   title="把本次诊断结果存进历史，便于以后对比排查">保存快照</button>
         </div>
@@ -7720,19 +7761,8 @@ body[data-navlabels="0"] .filenav-item.active::after{
         <div class="set-col" style="margin-top:10px;">
           <div class="set-seg set-seg-compact" id="set-eyelevel"></div>
         </div>
-        <!-- 2026-11-27：玻璃透明度（仅「玻璃」主题生效） -->
-        <div class="set-col" style="margin-top:12px;">
-          <div class="set-h" style="margin:0 0 6px;">玻璃透明度</div>
-          <div style="display:flex;align-items:center;gap:10px;">
-            <!-- 2026-11-29：区间 8~60 → 34~74。
-                 24% 时玻璃板太透，正文直接压在极光上（真实缺陷，不是口味问题）。
-                 下限 34% 是"字还读得清"的门槛。 -->
-            <input type="range" id="set-glass-a" min="34" max="74" step="2" value="52"
-                   oninput="setGlassAlpha(this.value)" style="flex:1;min-width:0;">
-            <span class="set-fsize-hint" id="set-glass-a-val" style="width:46px;text-align:right;">52%</span>
-          </div>
-          <div class="set-fsize-hint">仅「玻璃」主题生效：数值越小越透（低于 34% 会自动抬到 34%）</div>
-        </div>
+        <!-- 2026-11-30（用户要求 #10）：删除「玻璃透明度」滑杆。
+             玻璃主题固定 52%（原区间 34~74 里"字还读得清"的档），不再暴露。 -->
         <div class="set-fsize-hint" id="set-display-hint"></div>
       </section>
 
@@ -7779,10 +7809,57 @@ body[data-navlabels="0"] .filenav-item.active::after{
         </button>
       </section>
 
-      <!-- 2026-11-25：导出路径集中配置（从指令页移入设置） -->
+      <!-- 2026-11-30（用户要求 #7.1 / #7.3）：导出根目录 + 自动清理。
+           单条命令的例外仍走「设置导出路径…」弹窗（原 #2026-11-25 的入口保留）。 -->
       <section class="set-sec">
-        <div class="set-h">导出路径</div>
-        <button class="btn ghost sm" onclick="closeSettings();openOutPath('')">设置导出路径…</button>
+        <div class="set-h">导出</div>
+        <div class="set-kv">
+          <span class="set-kv-k">根目录</span>
+          <span class="set-kv-v mono" id="set-root-path">—</span>
+        </div>
+        <div class="set-row">
+          <button class="btn ghost sm" onclick="pickExportRoot()">选择目录…</button>
+          <button class="btn ghost sm" onclick="resetExportRoot()">恢复默认</button>
+          <button class="btn ghost sm" onclick="openExportFolder()">打开文件夹</button>
+          <div class="spacer" style="flex:1"></div>
+          <button class="btn ghost sm" onclick="closeSettings();openOutPath('')">单条覆盖…</button>
+        </div>
+        <div class="set-fsize-hint">默认 <span class="mono">桌面\logcat\&lt;日期&gt;\&lt;分类&gt;</span>；
+          改根目录后所有导出跟着走（单条命令的"⚙ 自定义"优先级更高）。</div>
+
+        <div class="set-kv" style="margin-top:12px">
+          <span class="set-kv-k">日志保留</span>
+          <span class="set-kv-v" id="set-keep-lab">不自动清理</span>
+        </div>
+        <div class="set-row">
+          <select class="set-sel" id="set-logkeep" onchange="setLogKeep(this.value)">
+            <option value="0">不自动清理</option>
+            <option value="7">保留 7 天</option>
+            <option value="30">保留 30 天</option>
+            <option value="90">保留 90 天</option>
+            <option value="180">保留 180 天</option>
+          </select>
+          <button class="btn ghost sm" onclick="cleanLogsNow()">立即清理</button>
+        </div>
+        <div class="set-fsize-hint">启动时自动删除根目录下超过保留天数的日期文件夹（只认 yyyy-MM-dd 名字）。</div>
+      </section>
+
+      <!-- 2026-11-30（用户要求 #7.2）：adb 路径可见可改 -->
+      <section class="set-sec">
+        <div class="set-h">adb</div>
+        <div class="set-kv">
+          <span class="set-kv-k">当前路径</span>
+          <span class="set-kv-v mono" id="set-adb-path">—</span>
+        </div>
+        <div class="set-kv">
+          <span class="set-kv-k">来源</span>
+          <span class="set-kv-v" id="set-adb-src">—</span>
+        </div>
+        <div class="set-row">
+          <button class="btn ghost sm" onclick="pickAdbExe()">选择 adb.exe…</button>
+          <button class="btn ghost sm" onclick="resetAdbPath()">恢复自动查找</button>
+        </div>
+        <div class="set-fsize-hint">同时装了多份 adb 会互相抢 5037 端口；这里可以固定用哪一份，改动立即生效。</div>
       </section>
     </div>
     <!-- 2026-11-22（第 8 批需求11）：底部「关闭应用 / 完成」按钮已删除。
@@ -7819,6 +7896,25 @@ body[data-navlabels="0"] .filenav-item.active::after{
   </div>
 </div>
 
+<!-- 2026-11-30：信息型卡片弹窗（只显示说明，不执行任何命令） -->
+<div class="help-mask" id="info-mask" style="display:none;" onclick="closeInfo()">
+  <div class="help-box" style="width:min(520px,92vw);" onclick="event.stopPropagation()">
+    <div class="help-head">
+      <span class="help-title" id="info-title">说明</span>
+      <div class="spacer" style="flex:1"></div>
+      <button class="icon-btn" onclick="closeInfo()" title="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="info-body" id="info-body"></div>
+    <div class="info-foot">
+      <button class="btn ghost sm" onclick="copyInfoText()">复制步骤</button>
+      <div class="spacer" style="flex:1"></div>
+      <button class="btn primary sm" onclick="closeInfo()">知道了</button>
+    </div>
+  </div>
+</div>
+
 <!-- 2026-11-22（第 8 批需求10）：关于弹层。版本水印沿用 build-stamp 那套 C# 推送。 -->
 <div class="help-mask" id="about-mask" style="display:none;" onclick="closeAbout()">
   <div class="help-box" style="width:min(540px,92vw);" onclick="event.stopPropagation()">
@@ -7842,9 +7938,15 @@ body[data-navlabels="0"] .filenav-item.active::after{
         命令全部走本机 adb，日志与截图落在桌面 logcat 日期目录。<br>
         <strong>形态</strong>：同一个仓库产出 CLI 与 GUI 两个可执行文件，共用一套命令定义。
       </div>
-      <div style="display:flex;gap:8px;margin-top:4px">
-        <button class="btn danger" type="button" onclick="closeAbout();appClose()">关闭应用</button>
+      <!-- 2026-11-30（用户要求 #7.4）：检查更新 / 复制诊断信息 -->
+      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+        <button class="btn ghost" type="button" onclick="copyDiagInfo()"
+                title="把版本、adb、系统、导出目录打包成一段文字，方便贴给开发">复制诊断信息</button>
+        <button class="btn ghost" type="button" onclick="checkUpdate()"
+                title="打开 GitHub 仓库的发布页">检查更新</button>
+        <div class="spacer" style="flex:1"></div>
         <button class="btn" type="button" onclick="closeAbout()">返回</button>
+        <button class="btn danger" type="button" onclick="closeAbout();appClose()">关闭应用</button>
       </div>
     </div>
   </div>
@@ -10081,6 +10183,19 @@ function diagToggleIds(){
   if (caret) caret.textContent = open ? '展开 ▾' : '收起 ▴';
 }
 
+/* 2026-11-30（用户反馈 #1）：一键展开所有卡片并清空折叠记录。
+   折叠状态是 localStorage 里的 {pc:1,car:1,...}，跨版本残留时用户没处可点。 */
+function diagExpandAll(){
+  ['adb','link','pc','car','hist','res'].forEach(function(x){
+    var e = document.getElementById('diag-card-' + x);
+    if(e) e.classList.remove('folded');
+  });
+  try { localStorage.removeItem(DIAG_FOLD_KEY); } catch(e){}
+  /* 资源占用默认折叠是产品决定，这里尊重它：展开后用户自己折回去即可 */
+  diagSetHealth && diagUpdateSum && diagUpdateSum();
+  try { toast('已展开全部卡片', 'ok'); } catch(e){}
+}
+
 function diagToggleCard(k){
   var el = document.getElementById('diag-card-' + k);
   if(!el) return;
@@ -11314,7 +11429,24 @@ function onMessage(ev){
   // v12：标题栏状态 / 偏好 / 文本编辑器消息先处理（返回 true = 已消费）
   if(typeof v12OnMessage === 'function' && v12OnMessage(msg)) return;
   switch(msg.kind){
-    case 'outpathdir': var _p=document.getElementById('op-path'); if(_p) _p.value=msg.data||''; break;
+    case 'outpathdir':
+      /* 2026-11-30：同一个目录选择器现在有两种用途 —— 设置里的"导出根目录"与
+         单条命令的"自定义路径"。用 _pickTarget 区分，避免根目录被写进弹窗。 */
+      if(_pickTarget === 'root'){
+        _pickTarget = '';
+        if(msg.data) post('pathset','',undefined,undefined,{root:msg.data});
+      } else {
+        var _p=document.getElementById('op-path'); if(_p) _p.value=msg.data||'';
+      }
+      break;
+    case 'pathinfo':
+      _pathInfo = { root:msg.root||'', rootCustom:!!msg.rootCustom, keep:msg.keep||0,
+                    adb:msg.adb||'', src:msg.src||'' };
+      renderPathInfo();
+      break;
+    case 'adbfile':
+      if(msg.data) post('pathset','',undefined,undefined,{adb:msg.data});
+      break;
     case 'outpathlist': try{
         _opPaths = msg.data ? JSON.parse(msg.data) : {};
         if(typeof renderQuickItems==='function') renderQuickItems();
@@ -15137,7 +15269,7 @@ var quickGroups = [
     {name:'导出ANR日志', desc:'pull /data/anr 到桌面logcat文件', cmd:':anrlog', progress:true, exp:true, cat:'采集导出'},
     {name:'导出crash日志', desc:'pull /data/system/dropbox 到桌面logcat', cmd:':dropboxlog', progress:true, exp:true, cat:'采集导出'},
     {name:'PCM导出', desc:'工程模式→日志设置→audio→使能开关', cmd:':pcm', progress:true, exp:true, cat:'采集导出'},
-    {name:'HCI导出', desc:'导出btsnoop到桌面logcat文件', cmd:'hci', progress:true, cat:'采集导出'},
+    {name:'HCI导出', desc:'导出btsnoop到桌面logcat文件', cmd:'hci', progress:true, exp:true, cat:'采集导出'},
     // 注意：carplay / hicar 相关卡片已移到独立的「手车互联」分组（2026-11-12 需求1）
     // ---- 开关与调试 ----
     {name:'升级前置指令', desc:'root → enable-verity → reboot', cmd:':preup', cat:'开关调试'},
@@ -15176,22 +15308,20 @@ var quickGroups = [
     {name:'查询屏幕密度', desc:'wm size + wm density（分辨率与 DPI 一起看）', cmd:'screen', cat:'系统查询'},
     {name:'查询Android ID', desc:'settings get secure android_id（单值，方便复制）', cmd:'aid', cat:'系统查询'},
     {name:'查询Android 版本', desc:'getprop ro.build.version.release（单值）', cmd:'osver', cat:'系统查询'},
-    // ---- 投屏（scrcpy）（A16：原来独立的组并进本组，分类统一「投屏」）----
-    // 用户要求："删掉独立的投屏组，6 张卡并进指令执行，小标题统一为投屏"。
-    // 有搜索框之后分类不再承担"找得到"的职责，扁平进本组更好搜（搜 scrcpy / 后排 都能出）。
-    {name:'主屏投屏',    desc:'scrcpy --display-id 0（中控主屏）',  cmd:':scrcpy 0',  cat:'投屏'},
-    {name:'副屏投屏',    desc:'scrcpy --display-id 4（副驾屏）',    cmd:':scrcpy 4',  cat:'投屏'},
-    {name:'后排屏投屏',  desc:'scrcpy --display-id 1（后排屏）',    cmd:':scrcpy 1',  cat:'投屏'},
-    {name:'HUD 投屏',    desc:'scrcpy --display-id 3（HUD）',       cmd:':scrcpy 3',  cat:'投屏'},
-    {name:'PHUD-B 投屏', desc:'scrcpy --display-id 9（PHUD-B）',    cmd:':scrcpy 9',  cat:'投屏'},
-    {name:'PHUD-C 投屏', desc:'scrcpy --display-id 10（PHUD-C）',   cmd:':scrcpy 10', cat:'投屏'},
+    // ---- 投屏 ----
+    /* 2026-11-30（用户要求 #5）：投屏已有独立页面（左侧「Scrcpy投屏」面板），
+       指令执行里再放 6 张卡是重复入口，已删除。命令仍在，终端可敲 :scrcpy <id>。 */
     // ---- SynTestUtil 复用（2026-11-14）：原「测试工具箱」11 张卡并入本组，
     //      按用途分三类小标题。命令全在 cmds.ini 的 [cmd.st*] 段，改命令不用改程序。
     // ---- 日志与取证 ----
     /* 2026-11-30（用户要求 #9）：改成落文件，默认 桌面\logcat\<日期>\logs */
     {name:'抓全日志', desc:'logcat 最近 2000 行 → 桌面logcat\日期\logs',
      cmd:':logall', progress:true, exp:true, cat:'日志与取证'},
-    {name:'抓系统日志', desc:'打开车机系统日志 App（com.gxa.car.systemlog）', cmd:'stsyslog', cat:'日志与取证'},
+    /* 2026-11-30（用户要求 #3）：原来只是 `am start` 打开车机上的日志 App，不产出文件。
+       现在改成把系统侧 logcat 全缓冲拉下来落盘（桌面\logcat\<日期>\logs），并补上导出路径齿轮。
+       原来的"打开日志 App"仍在终端可用：stsyslog */
+    {name:'抓系统日志', desc:'logcat 全缓冲最近 4000 行 → 桌面logcat\日期\logs',
+     cmd:':sysdlog', progress:true, exp:true, cat:'日志与取证'},
     {name:'抓TCPdump数据', desc:'设备侧抓 200 个包 → 桌面logcat\日期\tcpdump（需 root）',
      cmd:':tcpdump', progress:true, exp:true, cat:'日志与取证'},
     // ---- 显示与信息 ----
@@ -15267,6 +15397,18 @@ var quickGroups = [
     {name:'打开隐私授权', desc:'settings put global privacy_enabled true（写后回读）', cmd:':sxlog set', cat:'后台入口'},
     // R2（2026-11-19）：删除代理 —— 三个键分别删、分别回显
     {name:'删除代理', desc:'依次删 http_proxy / host / port，逐条回执', cmd:':proxydel', cat:'后台入口'},
+    /* 2026-11-30（用户要求 #6）：信息型卡片 —— 点击只弹窗，不发任何命令。
+       应用商店的测试环境不是一条 adb 命令能切的（要在商店里搜码），所以只能给手顺。 */
+    {name:'应用商店环境切换手顺',
+     desc:'点开看步骤（不执行任何指令）',
+     info:true,
+     steps:[
+       '打开应用商店，直接在搜索框里搜索',
+       '进入测试环境：输入 xztest2023',
+       '退出测试环境：输入 endtest'
+     ],
+     note:'搜索测试环境后，应用商店会自动关闭；手动重新打开一次，就是测试环境了。',
+     cat:'后台入口'},
     // ---- 日志导出 ----
     // 三条都落到 桌面\logcat\<今天>\<分类>，与 :dlog / :anr / :dropbox 同一套落点规则
     {name:'导出支付宝日志', desc:'applog → 桌面logcat\\日期\\alipay', cmd:':wsalipay', progress:true, exp:true, cat:'日志导出'},
@@ -15434,9 +15576,9 @@ var quickGroups = [
      desc:'anr/tombstones/dropbox/androidlog → 桌面logcat\\日期\\logcat_时间戳',
      cmd:':syslog', progress:true, exp:true, cat:'日志导出'},
     {name:'导出 QNX 日志', desc:'/share/log → 桌面logcat\\日期\\qnx',
-     cmd:':qnxlog', progress:true, cat:'日志导出'},
+     cmd:':qnxlog', progress:true, exp:true, cat:'日志导出'},
     {name:'导出微信小程序日志', desc:'xlog → 桌面logcat\\日期\\wmpf（两个路径自动选可用的）',
-     cmd:':wswmpf', progress:true, cat:'日志导出'},
+     cmd:':wswmpf', progress:true, exp:true, cat:'日志导出'},
     {name:'导出高德日志', desc:'pull /data/misc/bllog → 桌面logcat\\日期\\amap（需 root）',
      cmd:':gmqtlog', progress:true, exp:true, cat:'日志导出'},
     // 2026-11-22（第 14 批需求 1.11）：heapdump 做成通用工具（不局限地图）。
@@ -15573,6 +15715,7 @@ var ICON_BOLT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 var ICON_ARROW_DN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5M4.5 20h15"/></svg>';
 var ICON_DOC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3h7l4.5 4.5V21h-11z"/><path d="M13.5 3v4.5H18M9.5 12h5M9.5 15.5h5"/></svg>';
 var ICON_SCREEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/></svg>';
+var ICON_INFO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.6" r=".9" fill="currentColor" stroke="none"/></svg>';
 var ICON_REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4.5h-4.5"/></svg>';
 
 function pickCardIcon(it){
@@ -15585,6 +15728,7 @@ function pickCardIcon(it){
     if(/版本|查询|信息|状态|vin|status|ver|getprop/.test(t)) return ICON_EYE;
     if(/导出|拉取|下载|pull|dump/.test(t))                   return ICON_ARROW_DN;
     if(/激活|一键|快速|开启/.test(t))                        return ICON_BOLT;
+    if(/手顺|步骤|说明|info|help/.test(t))                   return ICON_INFO;
   }catch(e){}
   return ICON_PLAY;
 }
@@ -16031,7 +16175,7 @@ function renderQuickItems(){
       html += '<div class="qcat">'+it.cat.replace(/</g,'&lt;')+'</div>';
     }
     var sub = it.desc || it.cmd;   // 有说明用说明，否则显示命令
-    var cls = 'qcard'+(it.arg?' arg':'')+(it.toggle?' toggle':'')+(it.progress?' progress':'')
+    var cls = 'qcard'+(it.arg?' arg':'')+(it.toggle?' toggle':'')+(it.progress?' progress':'')+(it.info?' info':'')
              +(it.input?' hasinp':'');
     // 需求3：悬停 title 补全被省略号截断的标题/说明
     // 2026-11-22（第 14 批）：带 it.input 的卡片内嵌一个输入框，
@@ -16703,6 +16847,9 @@ function qcardClickAt(e, g, j, el){
 function runQuickAt(g, j, cardEl){
   var it = quickGroups[g] && quickGroups[g].items[j];
   if(!it) return;
+
+  // 2026-11-30（用户要求 #6）：信息型卡片 —— 点击只弹说明，**不执行任何命令**。
+  if(it.info){ openInfoCard(it); return; }
 
   // 2026-11-22（第 14 批）：# 开头的是"页面内动作"，不作为命令下发。
   // 目前只有一个：#heapdump → 打开进程选择浮层。
@@ -20793,15 +20940,14 @@ function setGlassAlpha(v){
   if(n > 74) n = 74;
   var a = (n / 100).toFixed(2);
   try{ document.documentElement.style.setProperty('--glass-a', a); }catch(e){}
-  var lab = document.getElementById('set-glass-a-val');
-  if(lab) lab.textContent = n + '%';
-  var sl = document.getElementById('set-glass-a');
-  if(sl && String(sl.value) !== String(n)) sl.value = n;
-  try{ _prefs.glassA = n; prefsSave(); }catch(e){}
+  /* 2026-11-30（用户要求 #10）：滑杆已删除，这里不再回写任何 DOM，
+     只保留 --glass-a 的计算（setGlassAlpha 仍被 applyGlassAlpha 调用）。 */
+  try{ _prefs.glassA = n; }catch(e){}
 }
 function applyGlassAlpha(n){
-  if(n === undefined || n === null || n === '') n = 52;
-  setGlassAlpha(n);
+  /* 2026-11-30（用户要求 #10）：滑杆已删除，透明度固定 52%。
+     忽略旧存档里的 glassA（34/60 之类），避免"看不见的地方还在生效"。 */
+  setGlassAlpha(52);
 }
 
 function prefsSave(){
@@ -20816,6 +20962,34 @@ function prefsSave(){
   } catch (e) {}
 }
 var _prefsBase = {};      // 服务端下发的完整偏好（落盘时作为底稿合并）
+
+/* ===== 2026-11-30（用户要求 #7）：设置里的"路径"三项 ===== */
+var _pathInfo = { root:'', rootCustom:false, keep:0, adb:'', src:'' };
+var _pickTarget = '';
+
+function renderPathInfo(){
+  var el = $v12('set-root-path');
+  if(el){ el.textContent = _pathInfo.root || '—'; el.title = _pathInfo.root || ''; }
+  el = $v12('set-adb-path');
+  if(el){ el.textContent = _pathInfo.adb || '—'; el.title = _pathInfo.adb || ''; }
+  el = $v12('set-adb-src');
+  if(el) el.textContent = _pathInfo.src || '—';
+  var sel = $v12('set-logkeep');
+  if(sel) sel.value = String(_pathInfo.keep || 0);
+  var lab = $v12('set-keep-lab');
+  if(lab) lab.textContent = (_pathInfo.keep > 0) ? ('保留 ' + _pathInfo.keep + ' 天') : '不自动清理';
+}
+
+function pickExportRoot(){
+  _pickTarget = 'root';
+  post('pickdir','',undefined,undefined,{path:_pathInfo.root || ''});
+}
+function resetExportRoot(){ post('pathset','',undefined,undefined,{root:''}); }
+function openExportFolder(){ post('openfolder',''); }
+function setLogKeep(v){ post('pathset','',undefined,undefined,{keep:parseInt(v,10) || 0}); }
+function cleanLogsNow(){ post('logclean',''); }
+function pickAdbExe(){ post('pickadb',''); }
+function resetAdbPath(){ post('pathset','',undefined,undefined,{adb:''}); }
 
 function prefsApply(b64){
   try {
@@ -21132,6 +21306,55 @@ function cfgHelpAction(which){
   } catch (e) {}
 }
 
+/* ===== 2026-11-30（用户要求 #6）：信息型卡片 =====
+   点击只弹窗展示步骤/说明，不向设备发任何命令。与"关于/使用说明"共用 .help-mask 弹层。 */
+function openInfoCard(it){
+  if(!it) return;
+  var m = $v12('info-mask');
+  if(!m) return;
+  var title = $v12('info-title'), body = $v12('info-body');
+  if(title) title.textContent = it.name || '说明';
+
+  var html = '', steps = it.steps || [];
+  if(steps.length){
+    html += '<ol class="info-steps">';
+    for(var i=0;i<steps.length;i++){
+      var t = escHtml(steps[i]).replace(/([A-Za-z0-9_.\-]{4,})/g, '<code>$1</code>');
+      html += '<li>'+t+'</li>';
+    }
+    html += '</ol>';
+  }
+  if(it.note) html += '<div class="info-note">'+escHtml(it.note)+'</div>';
+  if(body) body.innerHTML = html;
+
+  m.__copy = (steps.join('\n') + (it.note ? '\n' + it.note : '')).trim();
+  m.style.display = 'flex';
+}
+function closeInfo(){
+  var m = $v12('info-mask');
+  if(m) m.style.display = 'none';
+}
+function copyInfoText(){
+  var m = $v12('info-mask');
+  var txt = (m && m.__copy) || '';
+  if(!txt) return;
+  var fallback = function(t){
+    try{
+      var ta = document.createElement('textarea');
+      ta.value = t; ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta);
+      toast('已复制步骤', 'ok');
+    }catch(e){ toast('复制失败，请手动选择', 'err'); }
+  };
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(function(){ toast('已复制步骤', 'ok'); },
+                                              function(){ fallback(txt); });
+    } else fallback(txt);
+  }catch(e){ fallback(txt); }
+}
+
 /* 2026-11-22（第 8 批需求10）：关于按钮 → 点开显示版本信息与应用介绍。 */
 function openAbout(){
   closeSettings();
@@ -21141,6 +21364,47 @@ function openAbout(){
 function closeAbout(){
   var m = $v12('about-mask');
   if (m) m.style.display = 'none';
+}
+
+/* 2026-11-30（用户要求 #7.4）：一键复制诊断信息。
+   现场报问题最常缺的就是这几个值：版本 / adb 路径与版本 / 系统 / 导出目录。 */
+function copyDiagInfo(){
+  var g = function(id){ var e = $v12(id); return e ? (e.textContent || '').trim() : ''; };
+  var txt = [
+    'adb_Tool 诊断信息',
+    '时间: ' + new Date().toLocaleString(),
+    '版本: ' + (g('about-ver') || '—'),
+    '程序: ' + (g('about-exe') || '—'),
+    '界面: ' + (g('about-ui') || '—'),
+    '运行目录: ' + (g('about-dir') || '—'),
+    'adb: ' + (_pathInfo.adb || '—') + '（' + (_pathInfo.src || '未知来源') + '）',
+    '导出根目录: ' + (_pathInfo.root || '—'),
+    '日志保留: ' + ((_pathInfo.keep > 0) ? (_pathInfo.keep + ' 天') : '不清理')
+  ].join('\n');
+  var done = function(){ toast('诊断信息已复制', 'ok'); };
+  var manual = function(t){
+    try{
+      var ta = document.createElement('textarea');
+      ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); document.body.removeChild(ta); done();
+    }catch(e){ toast('复制失败', 'err'); }
+  };
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(done, function(){ manual(txt); });
+      return;
+    }
+  }catch(e){}
+  manual(txt);
+}
+
+/* 2026-11-30：检查更新 —— 没有自更新通道，打开仓库发布页，不假报"已是最新"。 */
+function checkUpdate(){
+  try{
+    window.open('https://github.com/liyiadbtool/Adb_Tool/releases', '_blank');
+    toast('已打开发布页，对比版本号后手动更新', 'ok');
+  }catch(e){ toast('无法打开浏览器', 'err'); }
 }
 /* 搜索：命中标题或正文就保留该节，并把第一节滚到视野里 */
 function helpSearch(q){

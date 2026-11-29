@@ -1349,7 +1349,7 @@
     },
     {
       "id": "ui.a15",
-      "desc": "A15 UI 四条（2026-11-15 第4批）：显示选项（跟随系统/OLED 纯黑/护眼三档）、日志等级面板（hover 看 + 点击设 persist.log.tag）、设备管理面板（hover 看 + 点击断开/切换）、投屏六条 scrcpy 快捷指令；另含强调色扩到 13 色（A16 再扩到 16，见 ui.a16）、页签翻页动效、字体 39 项五分组件、搜索框白边、下拉浮层滚动不再误关、点任务栏收起 + 窗口开合动效（A16 已改为不改窗口尺寸，见 ui.a16）、原生启动层换新图标",
+      "desc": "A15 UI 四条（2026-11-15 第4批）：显示选项（跟随系统/OLED 纯黑/护眼三档）、日志等级面板（hover 看 + 点击设 persist.log.tag）、设备管理面板（hover 看 + 点击断开/切换）、投屏面板（2026-11-30 起指令执行里不再放 6 张 scrcpy 卡，改由投屏面板的 :cast）；另含强调色扩到 13 色（A16 再扩到 16，见 ui.a16）、页签翻页动效、字体 39 项五分组件、搜索框白边、下拉浮层滚动不再误关、点任务栏收起 + 窗口开合动效（A16 已改为不改窗口尺寸，见 ui.a16）、原生启动层换新图标",
       "anchors": [
         {
           "file": "adb_log_gui/webview2/ui.html",
@@ -1362,9 +1362,9 @@
             "id=\"v15-lvdev\"",
             "id=\"v15-devrows\"",
             "var ACCENT_ORDER = ['blue','cyan','teal','mint','green','yellow','orange','red','pink','purple','indigo','brown','graphite','purewhite','eyewhite','glasswhite'];",
-            ":scrcpy 0",
             "v15-flip-next",
-            "v15-flip-prev"
+            "v15-flip-prev",
+            ":cast 0"
           ]
         },
         {

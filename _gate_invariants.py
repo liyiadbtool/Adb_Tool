@@ -529,6 +529,31 @@ A40_REMOVED = {
     "ids": set(["diag-fmt"]),
 }
 
+# 2026-11-30（用户 10 条反馈）：
+#   新增 —— 信息型卡片弹窗（info-mask）、设置里的"导出根目录 / adb 路径 / 日志保留"、
+#           订阅的 pathinfo / adbfile 两条消息、以及"全部展开/检查更新/复制诊断信息"等入口
+#   删除 —— 设置里的"玻璃透明度"滑杆（用户要求 #10，透明度固定 52%）
+A41_ADDS = {
+    "kinds": set(["pathinfo", "adbfile"]),
+    "onclicks": set([
+        "openInfoCard", "closeInfo", "copyInfoText",
+        "pickExportRoot", "resetExportRoot", "openExportFolder",
+        "pickAdbExe", "resetAdbPath", "setLogKeep", "cleanLogsNow",
+        "copyDiagInfo", "checkUpdate",
+        "diagExpandAll",
+    ]),
+    "ids": set([
+        "info-mask", "info-title", "info-body",
+        "set-root-path", "set-logkeep", "set-keep-lab",
+        "set-adb-path", "set-adb-src",
+    ]),
+}
+A41_REMOVED = {
+    "kinds": set(),
+    "onclicks": set(),
+    "ids": set(["set-glass-a", "set-glass-a-val"]),
+}
+
 
 # 经批准删除：设置面板底部两个按钮（需求 11「设置底部的关闭应用和完成按钮去除」）。
 # 关闭仍可用右上角 × 或 Esc；「关闭应用」入口移进关于弹层，避免误触。
@@ -570,11 +595,13 @@ for k in ("kinds", "onclicks", "ids"):
              and x not in A36_ADDS[k]
              and x not in A37_ADDS[k]
              and x not in A38_ADDS[k]
-             and x not in A39_ADDS[k]]
+             and x not in A39_ADDS[k]
+             and x not in A41_ADDS[k]]
     bad_rm = [x for x in removed if x not in A12_REMOVED[k]
               and x not in A18_REMOVED[k] and x not in A31_REMOVED[k]
               and x not in A33_REMOVED[k] and x not in A35_REMOVED[k]
-              and x not in A40_REMOVED[k]]
+              and x not in A40_REMOVED[k]
+              and x not in A41_REMOVED[k]]
     ok = (not bad_rm) and (not unreg)
     chk(labels[k], ok,
         "基线 %d / 当前 %d；新增 %s；经批准删除 %s；违约删除 %s；未登记新增 %s" %

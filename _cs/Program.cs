@@ -38,6 +38,12 @@ namespace AdbLogExport
         internal static string ADB_SOURCE = "";
         // 内置 platform-tools 的版本号（读 source.properties 或 adb version 缓存）
         internal static string ADB_BUILTIN_VER = "";
+        /* 2026-11-30（用户要求 #7.1）：导出根目录。空 = 默认 桌面\logcat。
+           所有导出最终落 <root>\<yyyy-MM-dd>\<分类>，见 CmdRegistry.DefaultOutDir。 */
+        internal static string EXPORT_ROOT = "";
+        /* 2026-11-30（用户要求 #7.3）：日志自动清理天数。0 = 不清理。
+           启动时删掉 <root> 下早于 N 天的日期目录（只删形如 yyyy-MM-dd 的目录，别碰别的）。 */
+        internal static int LOG_KEEP_DAYS = 0;
         // SERIAL 已改成"按槽位 + 全局默认"的属性，声明挪到下面的
         // 「二、运行时状态」里（连同 CUR / OLDPWD）。这里不要再定义同名字段 ——
         // 字段会盖住属性，编译能过但槽位化静默失效。
@@ -526,6 +532,14 @@ namespace AdbLogExport
                     switch (k)
                     {
                         case "adb": ADB = v; break;
+                        // 2026-11-30：导出根目录 / 日志保留天数（设置页可改）
+                        case "exportroot": EXPORT_ROOT = v; break;
+                        case "logkeep":
+                            {
+                                int d0;
+                                if (int.TryParse(v, out d0) && d0 >= 0 && d0 <= 3650) LOG_KEEP_DAYS = d0;
+                            }
+                            break;
                         // hdc（HarmonyOS Device Connector）路径。
                         // 只在清 HiCar 历史设备 / 列 hdc 设备时用到，
                         // 所以默认留空 —— 让 Hdc.ResolveHdc() 走"exe 同级 -> PATH"

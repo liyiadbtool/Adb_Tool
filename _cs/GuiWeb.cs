@@ -2415,6 +2415,10 @@ namespace AdbLogExport.Gui
                     PushCommands();
                     // APK 管理的应用列表（用户录入的名称 + 包名）
                     PushApkApps();
+                    // 2026-11-30（用户要求 #7）：设置里的"路径"三项
+                    PushPathInfo();
+                    // 日志自动清理：每次启动跑一次（跨天开着不关的情况由 pathset 时的清理兜）
+                    CleanOldLogsOnce();
                     break;
 
                 case "cmd":
@@ -2490,6 +2494,116 @@ namespace AdbLogExport.Gui
                    act=list → 返回所有已设置项 */
                 /* 2026-11-25：选目录（导出路径的"浏览…"）。FolderBrowserDialog 必须在
                    STA 线程，这里单开一个 STA 线程弹窗，选完把路径回推给页面。 */
+                /* 2026-11-30（用户要求 #7）：设置项「导出根目录 / adb 路径 / 日志清理」。
+                   pathget   → 回一条 pathinfo
+                   pathset   → JSON 里出现哪个字段就改哪个（root / keep / adb），写 ini 并即时生效
+                   pickadb   → 弹文件框选 adb.exe，回 adbfile
+                   logclean  → 按当前保留天数立刻清一次
+                   openfolder→ 打开导出根目录（资源管理器） */
+                case "pathget":
+                    PushPathInfo();
+                    break;
+
+                case "pathset":
+                    {
+                        bool touched = false;
+                        string msg = "";
+                        if (json.IndexOf("\"root\"", StringComparison.Ordinal) >= 0)
+                        {
+                            string r = (GetField(json, "root") ?? "").Trim();
+                            if (r.Length == 0 || Directory.Exists(r))
+                            {
+                                App.EXPORT_ROOT = r;
+                                SaveIniKey("exportroot", r);
+                                touched = true;
+                                msg = r.Length == 0 ? "已恢复默认导出目录" : "导出根目录已设为 " + r;
+                            }
+                            else { msg = "目录不存在：" + r; }
+                        }
+                        if (json.IndexOf("\"keep\"", StringComparison.Ordinal) >= 0)
+                        {
+                            int k;
+                            if (int.TryParse(GetField(json, "keep"), out k) && k >= 0 && k <= 3650)
+                            {
+                                App.LOG_KEEP_DAYS = k;
+                                SaveIniKey("logkeep", k.ToString());
+                                touched = true;
+                            }
+                        }
+                        if (json.IndexOf("\"adb\"", StringComparison.Ordinal) >= 0)
+                        {
+                            string a = (GetField(json, "adb") ?? "").Trim();
+                            if (a.Length == 0)
+                            {
+                                App.ADB = "adb"; App.ADB_SOURCE = "系统 PATH";
+                                SaveIniKey("adb", "");
+                                touched = true; msg = "已恢复为自动查找 adb";
+                            }
+                            else if (File.Exists(a))
+                            {
+                                App.ADB = a; App.ADB_SOURCE = "设置指定";
+                                SaveIniKey("adb", a);
+                                touched = true; msg = "adb 已切换到 " + a;
+                            }
+                            else msg = "找不到 adb.exe：" + a;
+                        }
+                        PushPathInfo();
+                        PushOnUi("{\"kind\":\"toast\",\"ok\":" + (touched ? "true" : "false")
+                                 + ",\"text\":" + Json(msg.Length > 0 ? msg : "没有变化") + "}");
+                    }
+                    break;
+
+                case "pickadb":
+                    {
+                        Thread thAdb = new Thread(new ThreadStart(delegate()
+                        {
+                            string picked = "";
+                            try
+                            {
+                                using (var dlg = new System.Windows.Forms.OpenFileDialog())
+                                {
+                                    dlg.Title = "选择 adb.exe（留空取消）";
+                                    dlg.Filter = "adb (adb.exe)|adb.exe|所有文件 (*.*)|*.*";
+                                    dlg.CheckFileExists = true;
+                                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+                                        picked = dlg.FileName;
+                                }
+                            }
+                            catch (Exception ex) { GuiEntry.Dump("pickadb", ex); }
+                            if (!string.IsNullOrEmpty(picked))
+                                PushOnUi("{\"kind\":\"adbfile\",\"data\":" + Json(picked) + "}");
+                        }));
+                        thAdb.SetApartmentState(ApartmentState.STA);
+                        thAdb.IsBackground = true;
+                        thAdb.Start();
+                    }
+                    break;
+
+                case "logclean":
+                    {
+                        int n = CleanOldLogs(App.LOG_KEEP_DAYS);
+                        PushOnUi("{\"kind\":\"toast\",\"ok\":true,\"text\":"
+                                 + Json(App.LOG_KEEP_DAYS <= 0
+                                        ? "已关闭自动清理（保留天数设为 0）"
+                                        : "已清理 " + n + " 个超过 " + App.LOG_KEEP_DAYS + " 天的目录") + "}");
+                    }
+                    break;
+
+                case "openfolder":
+                    {
+                        try
+                        {
+                            string root = App.EXPORT_ROOT;
+                            if (string.IsNullOrEmpty(root))
+                                root = System.IO.Path.Combine(
+                                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "logcat");
+                            Directory.CreateDirectory(root);
+                            System.Diagnostics.Process.Start("explorer.exe", "\"" + root + "\"");
+                        }
+                        catch (Exception ex) { GuiEntry.Dump("openfolder", ex); }
+                    }
+                    break;
+
                 case "pickdir":
                     {
                         try
@@ -5153,6 +5267,65 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             }
             catch { }
             return "";
+        }
+
+        // ==================== 2026-11-30：设置里的"路径"三项 ====================
+        // 导出根目录 / 日志保留天数 / adb 路径。都存在 ini 里，重启保持。
+
+        private static string EffectiveExportRoot()
+        {
+            string root = App.EXPORT_ROOT;
+            if (!string.IsNullOrEmpty(root) && Directory.Exists(root)) return root;
+            return System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "logcat");
+        }
+
+        // 注意：PushOnUi 是实例方法，这里不能标 static
+        private void PushPathInfo()
+        {
+            try
+            {
+                PushOnUi("{\"kind\":\"pathinfo\""
+                         + ",\"root\":" + Json(EffectiveExportRoot())
+                         + ",\"rootCustom\":" + (string.IsNullOrEmpty(App.EXPORT_ROOT) ? "false" : "true")
+                         + ",\"keep\":" + App.LOG_KEEP_DAYS
+                         + ",\"adb\":" + Json(App.ADB == null ? "" : App.ADB)
+                         + ",\"src\":" + Json(App.ADB_SOURCE == null ? "" : App.ADB_SOURCE)
+                         + "}");
+            }
+            catch (Exception ex) { GuiEntry.Dump("PushPathInfo", ex); }
+        }
+
+        private static bool _logCleaned = false;
+        private static void CleanOldLogsOnce()
+        {
+            if (_logCleaned) return;
+            _logCleaned = true;
+            if (App.LOG_KEEP_DAYS > 0) CleanOldLogs(App.LOG_KEEP_DAYS);
+        }
+
+        /// <summary>删掉导出根目录下早于 days 天的日期目录。只认 yyyy-MM-dd 名字，别的东西一律不碰。</summary>
+        private static int CleanOldLogs(int days)
+        {
+            if (days <= 0) return 0;
+            int n = 0;
+            try
+            {
+                string root = EffectiveExportRoot();
+                if (!Directory.Exists(root)) return 0;
+                DateTime today = DateTime.Today;
+                foreach (string d in Directory.GetDirectories(root))
+                {
+                    string name = System.IO.Path.GetFileName(d);
+                    if (name.Length != 10) continue;
+                    DateTime dt;
+                    if (!DateTime.TryParse(name, out dt)) continue;
+                    if ((today - dt.Date).TotalDays < days) continue;
+                    try { Directory.Delete(d, true); n++; } catch { }
+                }
+            }
+            catch (Exception ex) { GuiEntry.Dump("CleanOldLogs", ex); }
+            return n;
         }
 
         private static void SaveIniKey(string key, string val)
