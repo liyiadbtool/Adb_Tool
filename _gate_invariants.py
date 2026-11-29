@@ -608,10 +608,14 @@ brand_hit = [c for c in brand if c.lower() in s.lower()]
 chk("三处旧品牌硬编码色全文件清零", not brand_hit, str(brand_hit))
 svg_hard = sorted(set(re.findall(r'(?:stroke|fill)="(#[0-9a-fA-F]{3,8})"', s)))
 chk("内联 SVG 硬编码 stroke/fill = 0", not svg_hard, str(svg_hard))
-# 组件样式必须零硬编码色；只有令牌「定义段」（:root...{}，含 27 条 accent 矩阵）
+# 组件样式必须零硬编码色；只有令牌「定义段」（:root...{}，含 accent 矩阵）
 # 允许出现字面色值，这跟原三套 :root[data-theme] 定义语义色是同一性质。
-css_body = re.sub(r":root[^{]*\{[^}]*\}", "", css)
-css_body = re.sub(r"/\*.*?\*/", "", css_body, flags=re.S)
+# 2026-11-29：**必须先删注释再删令牌段**。原顺序是先删 :root 段、后删注释，
+# 而注释里出现 `:root[data-theme="glass"]` 这类字样时，正则的 [^{]* 会一路吃到
+# 后面某个真正的 { ，把那条规则整段吞掉；被吞掉的位置错位后，令牌段又删不干净，
+# 于是刚写的 --frame/--chrome 会被误报成"组件里硬编码色"。
+css_body = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+css_body = re.sub(r":root[^{]*\{[^}]*\}", "", css_body)
 hard = re.findall(r"#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)", css_body)
 chk("组件样式零硬编码色（令牌定义段除外）", not hard, str(hard[:6]))
 
@@ -681,7 +685,9 @@ acc_feats = [
      "var ACCENT_ORDER = ['blue','cyan','teal','mint','green','yellow','orange',"
      "'red','pink','purple','indigo','brown','graphite',"
      "'purewhite','eyewhite','glasswhite'];" in s),
-    ("48 条 主题×色 令牌规则齐备", len(acc_rules) == 48),
+    # 2026-11-29：主题从三套变四套（新增 glass）→ 16 色 × 4 = 64 条。
+    # glass 之前完全不在强调色矩阵里，换色无效；本轮补齐 16 条，这条断言同步扩到 64。
+    ("64 条 主题×色 令牌规则齐备（16 色 × 4 套）", len(acc_rules) == 64),
     ("色板 16 个可点色点",
      len(re.findall(r'class="accent-dot[^"]*" data-accent=', s)) == 16),
     # 2026-11-23（第 24 批）：applyAccent 支持 HEX，写属性改用局部变量 el，

@@ -474,7 +474,9 @@ console.log('\n== 14. 16 色强调色切换器 ==');
 var accRules = (srcNoCmt.match(/:root\[data-theme="\w+"\]\[data-accent="\w+"\]/g) || []).length;
 ck('Accent 16 色顺序冻结（色相环 + 三白）',
    src.indexOf("var ACCENT_ORDER = ['blue','cyan','teal','mint','green','yellow','orange','red','pink','purple','indigo','brown','graphite','purewhite','eyewhite','glasswhite'];") >= 0);
-ck('Accent 48 条 主题×色 令牌规则齐备（16 色 × 3 套）', accRules === 48, '实际 ' + accRules);
+/* 2026-11-29：主题从三套变四套（新增 glass）→ 16 色 × 4 = 64 条。
+   glass 之前不在矩阵里，换强调色无效；本轮补齐。 */
+ck('Accent 64 条 主题×色 令牌规则齐备（16 色 × 4 套）', accRules === 64, '实际 ' + accRules);
 ck('顶栏色板 16 个可点色点',
    (src.match(/class="accent-dot[^"]*" data-accent=/g) || []).length === 16);
 /* 2026-11-23（第 24 批）：applyAccent 改成支持 HEX，

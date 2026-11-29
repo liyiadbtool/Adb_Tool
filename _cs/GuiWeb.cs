@@ -1444,9 +1444,16 @@ namespace AdbLogExport.Gui
             try
             {
                 if (_web != null && _web.CoreWebView2 != null)
+                {
                     PushOnUi(json);
+                    return;
+                }
+                /* 2026-11-29：原来这里静默返回 —— 页面还没就绪时推的消息会**无声消失**，
+                   表现就是"操作了但界面没反应"。文本导入排了三轮都定位不到，
+                   就是因为这条链路上一个痕迹都没留。 */
+                GuiEntry.Trace("PushRaw 丢弃（web/CoreWebView2 未就绪）");
             }
-            catch { }
+            catch (Exception ex) { GuiEntry.Dump("PushRaw", ex); }
         }
 
         // ====================================================================
@@ -1482,17 +1489,21 @@ namespace AdbLogExport.Gui
                         {
                             if (_web != null && _web.CoreWebView2 != null)
                                 _web.CoreWebView2.PostWebMessageAsJson(json);
+                            else
+                                GuiEntry.Trace("PushOnUi 丢弃（async 时 web 已失效）");
                         }
-                        catch { }
+                        catch (Exception ex2) { GuiEntry.Dump("PushOnUi(async)", ex2); }
                     });
                 }
                 else
                 {
                     if (_web.CoreWebView2 != null)
                         _web.CoreWebView2.PostWebMessageAsJson(json);
+                    else
+                        GuiEntry.Trace("PushOnUi 丢弃（CoreWebView2 为空）");
                 }
             }
-            catch { }
+            catch (Exception ex) { GuiEntry.Dump("PushOnUi", ex); }
         }
 
         // ---------------- 界面搭建 ----------------
@@ -5191,8 +5202,14 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                     d.CheckFileExists = true;
                     d.CheckPathExists = true;
                     d.RestoreDirectory = true;
-                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    /* 2026-11-29：把"对话框到底返回了什么"写进 trace。
+                       之前点了打开没反应，无法区分"没弹框 / 用户取消 / 选完读失败"，
+                       只能靠猜（已经猜错两轮）。 */
+                    DialogResult dr = d.ShowDialog(this);
+                    GuiEntry.Trace("textopen: 对话框返回 " + dr);
+                    if (dr != DialogResult.OK) return;
                     path = d.FileName;
+                    GuiEntry.Trace("textopen: 选中 " + path);
                 }
             }
             catch (Exception ex)
@@ -5204,6 +5221,7 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
 
             // 读盘放后台：网络盘、大文件都会卡住 UI 线程（连带投屏掉帧）
             string p2 = path;
+            GuiEntry.Trace("textopen: 起线程读盘");
             Thread th = new Thread(new ThreadStart(delegate { ReadTextFile(p2); }));
             th.IsBackground = true;
             th.Start();
@@ -5289,6 +5307,7 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             }
             catch (Exception ex)
             {
+                GuiEntry.Dump("textfile 读取", ex);
                 PushRaw("{\"kind\":\"texterr\",\"text\":" + Json("读取失败：" + ex.Message) + "}");
                 return;
             }
@@ -5296,6 +5315,8 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             // 2026-11-26：一并回传 mtime/size，供保存前做「外部已修改」比对
             long mt = 0, sz = 0;
             try { var fi = new FileInfo(path); mt = fi.LastWriteTimeUtc.Ticks; sz = fi.Length; } catch { }
+            GuiEntry.Trace("textfile: 读到 " + text.Length + " 字符 / " + sz + " 字节 / " + enc
+                           + (trunc ? " / 已截断" : ""));
             PushRaw("{\"kind\":\"textfile\",\"name\":" + Json(name)
                     + ",\"path\":" + Json(path)
                     + ",\"enc\":" + Json(enc)
@@ -5304,6 +5325,7 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                     + ",\"mtime\":" + mt
                     + ",\"size\":" + sz
                     + ",\"data\":" + Json(B64(text)) + "}");
+            GuiEntry.Trace("textfile: 已推送");
         }
 
         private void RunTextSave(string json)

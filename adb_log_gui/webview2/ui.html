@@ -57,14 +57,17 @@
 /* 2026-11-27（第四批）：玻璃 · 柔白（独立第四档，默认不启用） */
 :root[data-theme="glass"] {
   --bg:#F7F9FC;
-  --surface:rgba(255,255,255,.34);
-  --surface-2:rgba(255,255,255,.52);
-  --rim:rgba(15,23,42,.07);
+  /* 2026-11-29：--surface 是"面板底"的通用令牌（表格 / 终端 / 输入框 / 文件列表都用它）。
+     原来给 .34，等于把这些数据区一起做成半透明 —— 正文直接压在极光上。
+     玻璃只属于"结构层"，阅读面必须近实色（既有红线：日志/终端/投屏绝不盖玻璃）。 */
+  --surface:rgba(255,255,255,.93);
+  --surface-2:rgba(255,255,255,.97);
+  --rim:rgba(255,255,255,.88);          /* 浅色玻璃的 rim 是**白色高光**，不是深色描边 */
   --border:rgba(15,23,42,.10);
   --border-strong:rgba(15,23,42,.16);
   --text:#1C2430;
-  --text-dim:#55606E;
-  --text-faint:#8A94A3;
+  --text-dim:#4A5563;                   /* 玻璃上要再深一档，否则压着极光发飘 */
+  --text-faint:#7C8797;
   --well:rgba(15,23,42,.045);
   --edge:rgba(15,23,42,.08);
   --accent:#2F6FEB;
@@ -76,15 +79,89 @@
   --aurora-2:rgba(168,132,255,.52);
   --aurora-3:rgba(64,215,200,.42);
   --aurora-4:rgba(255,170,120,.30);
-  --glass-a:.24;                       /* 玻璃不透明度，设置页滑块可调 */
-  --glass-fill:rgba(255,255,255,var(--glass-a));
-  --glass-fill-2:rgba(255,255,255,calc(var(--glass-a) + .14));
+  /* ===== 材质参数：Apple 的 material 就是这 4 个数 =====
+     blur 20~24 足够，靠 tint 调"厚度"。
+     原来 blur 34/40 + tint .24 = 过度模糊 + 过度透明 → 磨砂塑料膜，不是玻璃。
+     （资料里"折射一开模糊从 6px 掉到 0.4px"是同一逻辑：真玻璃中间是平的。） */
+  --glass-a:.52;                       /* 玻璃板不透明度，设置页滑块可调（下限 .34） */
+  --gm-blur:24px;
+  --gm-sat:180%;
+  --gm-a:max(.34, min(.74, var(--glass-a)));
+  --glass-fill:rgba(255,255,255,var(--gm-a));
+  --glass-fill-2:rgba(255,255,255,min(.94, calc(var(--gm-a) + .16)));
   --glass-ring:rgba(255,255,255,.75);
+
+  /* ===== 光影四层（五行磨砂：上高光 / 下反光 / 内细边 / 贴地影 / 环境影） ===== */
+  --gm-rim:rgba(255,255,255,.88);      /* 顶缘高光 */
+  --gm-under:rgba(255,255,255,.22);    /* 底缘反光 —— 是白，不是深色内阴影 */
+  --gm-edge:rgba(255,255,255,.55);     /* 一圈 0.5px 内细边 */
+
+  /* ===== 补齐 GLASS LAYER 整套材质令牌 =====
+     ★ 这是 glass 主题一直"看着不对"的真因：
+       2026-11-27 加第 4 套主题时只补了配色，没补 1797~1866 那组材质令牌。
+       结果 --card / --chrome / --frame / --shadow-card 全部 undefined：
+       `.qcard{background:var(--card)}` → 非法值 → 退成透明；
+       `box-shadow:var(--shadow-card)` → 退成 none。
+       于是卡片既没底也没影，只剩一条 border。 */
+  --frame:rgba(255,255,255,.34);
+  --chrome:rgba(255,255,255,.46);
+  --chrome-solid:rgba(255,255,255,.94);
+  --card:rgba(255,255,255,min(.98, calc(var(--gm-a) + .26)));
+  --card-hover:rgba(255,255,255,min(.99, calc(var(--gm-a) + .40)));
+  --rim-strong:rgba(255,255,255,.96);
+  --glow:rgba(47,111,235,.16);
+  --blob-2:rgba(168,132,255,.16);
+  --blob-3:rgba(64,215,200,.14);
+  --blob-4:rgba(255,170,120,.12);
+  --gloss-btn:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,0) 56%);
+  --shadow-card:inset 0 1px 0 var(--gm-rim),inset 0 -1px 0 var(--gm-under),
+                inset 0 0 0 .5px var(--gm-edge),
+                0 1px 2px rgba(23,43,77,.06),0 10px 24px -18px rgba(23,43,77,.18);
+  --shadow-card-hover:inset 0 1px 0 var(--rim-strong),inset 0 -1px 0 var(--gm-under),
+                inset 0 0 0 .5px rgba(255,255,255,.70),
+                0 2px 4px rgba(23,43,77,.08),0 18px 34px -18px rgba(23,43,77,.22);
+  --shadow-cell:inset 0 1px 0 var(--gm-rim),0 8px 22px -18px rgba(23,43,77,.16);
+  --shadow-btn:inset 0 1px 0 rgba(255,255,255,.34),0 1px 2px rgba(23,43,77,.10),0 8px 20px -12px var(--accent);
+  --shadow-btn-hover:inset 0 1px 0 rgba(255,255,255,.42),0 2px 4px rgba(23,43,77,.12),0 12px 26px -12px var(--accent);
+  --shadow-modal:inset 0 1px 0 var(--gm-rim),0 32px 64px -24px rgba(23,43,77,.26),0 2px 8px -2px var(--edge);
+  --shadow-pop:inset 0 1px 0 var(--gm-rim),0 18px 40px -20px rgba(23,43,77,.22);
+  --shadow-sm:0 1px 2px rgba(23,43,77,.06);
+  --shadow-md:0 4px 12px rgba(23,43,77,.10);
+  --shadow-lg:0 16px 40px rgba(23,43,77,.16);
+  --scrim:rgba(12,20,34,.20);          /* 玻璃主题下遮罩要更轻，否则背后整片发灰、玻璃也失去可透的东西 */
+  --glass:rgba(255,255,255,.78);
+  --cast-stage:#0B1220;
+  --ok-soft:rgba(30,158,106,.12);
+  --err-soft:rgba(217,58,58,.10);
+  --err-soft-hover:rgba(217,58,58,.20);
+  --lv-v:#8B5CF6; --lv-d:#2F6FEB; --lv-i:#1E9E6A; --lv-w:#B45309; --lv-e:#D93A3A;
+  color-scheme:light;                  /* 缺这行：原生 select / 滚动条会跟系统深色走 → 黑下拉框 */
   --aurora-base:#F9FBFF;
   --aurora-mid:#F4F7FC;
   --aurora-end:#F1F5FB;
   --glass-fallback:#FBFDFF;
 }
+
+/* 2026-11-29：glass 主题此前**不在强调色矩阵里**（ACCENT LAYER 只生成了
+   dark / light / eye × 16 色），所以在玻璃主题下换强调色是无效的。
+   这里按 light 的取值补一份 —— 玻璃是浅色底，对比度口径与 light 一致。
+   ⚠ 以后改 _gen_accent.py 时，记得把 glass 一起生成，否则这 16 行会与 light 漂移。 */
+:root[data-theme="glass"][data-accent="blue"]{ --accent:#0072EF; --accent-soft:rgba(0,114,239,.10); --on-accent:#ffffff; }
+:root[data-theme="glass"][data-accent="cyan"]{ --accent:#1A9AD6; --accent-soft:rgba(26,154,214,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="teal"]{ --accent:#2CA1B5; --accent-soft:rgba(44,161,181,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="mint"]{ --accent:#009F9B; --accent-soft:rgba(0,159,155,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="green"]{ --accent:#2AA94A; --accent-soft:rgba(42,169,74,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="yellow"]{ --accent:#AF9000; --accent-soft:rgba(175,144,0,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="orange"]{ --accent:#D77F00; --accent-soft:rgba(215,127,0,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="red"]{ --accent:#FF3B30; --accent-soft:rgba(255,59,48,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="pink"]{ --accent:#FF2D55; --accent-soft:rgba(255,45,85,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="purple"]{ --accent:#A946DC; --accent-soft:rgba(169,70,220,.10); --on-accent:#ffffff; }
+:root[data-theme="glass"][data-accent="indigo"]{ --accent:#5856D6; --accent-soft:rgba(88,86,214,.10); --on-accent:#ffffff; }
+:root[data-theme="glass"][data-accent="brown"]{ --accent:#A2845E; --accent-soft:rgba(162,132,94,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="graphite"]{ --accent:#8E8E93; --accent-soft:rgba(142,142,147,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="purewhite"]{ --accent:#939393; --accent-soft:rgba(147,147,147,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="eyewhite"]{ --accent:#9C9284; --accent-soft:rgba(156,146,132,.10); --on-accent:#1d1d1f; }
+:root[data-theme="glass"][data-accent="glasswhite"]{ --accent:#8E949E; --accent-soft:rgba(142,148,158,.10); --on-accent:#1d1d1f; }
 
 body::before{
   content:''; position:fixed; inset:-10%; z-index:-1; pointer-events:none;
@@ -108,54 +185,96 @@ body::before{
 :root[data-theme="glass"]{
   background-color:transparent;
   background-image:
-    radial-gradient(46% 38% at 12% 8%, var(--aurora-1), transparent 68%),
-    radial-gradient(42% 36% at 88% 4%, var(--aurora-2), transparent 70%),
-    radial-gradient(40% 34% at 8% 78%, var(--aurora-3), transparent 70%),
-    radial-gradient(38% 32% at 92% 86%, var(--aurora-4), transparent 72%),
-    radial-gradient(60% 44% at 52% 46%, rgba(120,170,255,.22), transparent 76%),
+    radial-gradient(52% 44% at 10% 6%, var(--aurora-1), transparent 62%),
+    radial-gradient(48% 42% at 90% 2%, var(--aurora-2), transparent 64%),
+    radial-gradient(46% 40% at 6% 82%, var(--aurora-3), transparent 64%),
+    radial-gradient(44% 38% at 94% 90%, var(--aurora-4), transparent 66%),
+    radial-gradient(62% 48% at 50% 44%, rgba(120,170,255,.30), transparent 74%),
+    radial-gradient(40% 34% at 40% 88%, rgba(120,205,235,.22), transparent 70%),
     linear-gradient(180deg, var(--aurora-base) 0%, var(--aurora-mid) 55%, var(--aurora-end) 100%);
   background-attachment:fixed;
 }
 
-/* 卡片：给"玻璃厚度"——上缘高光 + 细描边，而不是只有一条边线 */
-/* 参考 github.com/iart-ai/web-animation-skills 「glass-recipes」：
-   玻璃四要素 = 半透明填充 + 背景模糊(加饱和度) + 边缘高光 + 分层投影，
-   再加一层极淡噪点消掉大模糊带来的色带。填充越淡越像玻璃（.72 看着就是白卡）。 */
+/* 卡片：浮在玻璃板上的**实体薄片** —— 零 blur。
+   Apple 的卡片本来就不模糊：模糊只属于"结构层"。给卡片加 blur 会撞两条坑：
+   ① 嵌套 backdrop-filter → 横向彩色条纹（资料里最贵的一条，查一天都查不到）
+   ② 几十张卡 = 几十个合成层，滚动必掉帧 */
 :root[data-theme="glass"] .qcard{
-  background:var(--glass-fill);
-  backdrop-filter:blur(34px) saturate(200%);
-  -webkit-backdrop-filter:blur(34px) saturate(200%);
-  border:1px solid rgba(255,255,255,.52);
-  box-shadow:
-    inset 0 0 0 1px rgba(255,255,255,.30),   /* 玻璃外缘反光 */
-    inset 0 1px 0 rgba(255,255,255,.92),     /* 顶缘高光 */
-    inset 0 -1px 0 rgba(15,23,42,.06),       /* 底缘内阴影 */
-    0 6px 18px rgba(23,43,77,.10),
-    0 18px 40px rgba(23,43,77,.06);
+  background:var(--card);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  border:1px solid rgba(255,255,255,.62);
+  box-shadow:var(--shadow-card);
+  position:relative;
 }
-/* 噪点：0.035 几乎看不见，但能把渐变色带打散 */
-:root[data-theme="glass"] .qcard::after{
-  content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
-  opacity:.035; mix-blend-mode:overlay;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+/* 边缘光：mask xor「只留 1px 边框」+ 角度渐变 = 左上弧形高光。
+   不用画曲线，纯 CSS（资料里的 perim/mask 技巧）。 */
+:root[data-theme="glass"] .qcard::before{
+  content:''; position:absolute; inset:0; border-radius:inherit;
+  pointer-events:none; padding:1px;
+  background:conic-gradient(from 210deg,
+    rgba(255,255,255,0) 0deg,
+    rgba(255,255,255,.92) 34deg,
+    rgba(255,255,255,0) 96deg,
+    rgba(255,255,255,0) 258deg,
+    rgba(255,255,255,.45) 316deg,
+    rgba(255,255,255,0) 360deg);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+          mask-composite:exclude;
+  opacity:.9;
 }
-:root[data-theme="glass"] .qcard{ position:relative; }
 
-:root[data-theme="glass"] .topbar,
-:root[data-theme="glass"] .qnav,
+/* 结构层（chrome）：标题栏 / 导航 —— 玻璃，且是全站仅有的两处"常驻"模糊。
+   注意不要给它们加整圈 border：导航本身已有 border-right，
+   再套一个 1px 白框会看起来像"浮在板上的小白卡"，而不是同一条玻璃。 */
+:root[data-theme="glass"] .titlebar,
+:root[data-theme="glass"] .quick-nav{
+  background:var(--glass-fill-2);
+  backdrop-filter:blur(20px) saturate(var(--gm-sat));
+  -webkit-backdrop-filter:blur(20px) saturate(var(--gm-sat));
+  box-shadow:
+    inset 0 1px 0 var(--gm-rim),
+    inset 0 -1px 0 var(--gm-under),
+    inset 0 0 0 .5px var(--gm-edge),
+    0 2px 6px rgba(23,43,77,.06);
+}
+/* 浮层：厚材质（tint 更高、影更远），一眼看出"浮在内容之上" */
 :root[data-theme="glass"] .v15-pop,
 :root[data-theme="glass"] .wadb-pop,
 :root[data-theme="glass"] .cf-panel,
 :root[data-theme="glass"] .qsearch-pop{
-  background:var(--glass-fill-2);
+  background:rgba(255,255,255,min(.96, calc(var(--gm-a) + .22)));
+  backdrop-filter:blur(20px) saturate(185%);
+  -webkit-backdrop-filter:blur(20px) saturate(185%);
+  border:1px solid rgba(255,255,255,.64);
+  box-shadow:
+    inset 0 1px 0 var(--gm-rim),
+    inset 0 -1px 0 var(--gm-under),
+    inset 0 0 0 .5px var(--gm-edge),
+    0 24px 60px rgba(23,43,77,.18);
+}
+/* 设置抽屉：它是"浮在最上面的整条面板"，之前用的是 --chrome-solid（.94 近实色）
+   且没有 blur，所以看起来就是一整块白板，和背后完全脱开。
+   Apple 的设置面板是**厚材质**：更实的 tint + 更大的 blur + 左侧一道光边。 */
+:root[data-theme="glass"] .set-panel{
+  /* tint 刻意压到 .58 左右：白玻璃压在近白内容上等于白板，
+     只有让背后的卡片/文字以"柔和的灰形"透出来，才读得出是玻璃。 */
+  background:rgba(255,255,255,min(.88, calc(var(--gm-a) + .06)));
   backdrop-filter:blur(30px) saturate(190%);
   -webkit-backdrop-filter:blur(30px) saturate(190%);
-  border:1px solid rgba(255,255,255,.58);
+  border-left:1px solid rgba(255,255,255,.55);
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.95),
-    inset 0 -1px 0 rgba(15,23,42,.05),
-    0 2px 6px rgba(23,43,77,.06),
-    0 16px 40px rgba(23,43,77,.10);
+    inset 1px 0 0 rgba(255,255,255,.75),
+    -24px 0 64px rgba(23,43,77,.18);
+}
+/* 诊断卡：与 --surface(.93) 一起用，补一道 0.5px 白边 + 极轻投影，
+   否则相邻两张卡会连成一片灰板（浅色玻璃上尤其明显）。 */
+:root[data-theme="glass"] .diag-card{
+  border-color:rgba(255,255,255,.60);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.85),
+    0 1px 2px rgba(23,43,77,.05);
 }
 
 /* 主内容区在玻璃主题下要让光晕透上来；补一层极淡的柔光把中间"洗白"的地方染回来 */
@@ -177,25 +296,54 @@ body::before{
   mix-blend-mode:soft-light;
 }
 
-/* 液态玻璃：内容区是一整块玻璃板，卡片浮在它上面（而不是一块白板 + 白卡） */
+/* 内容板：整页**唯一**一层 blur（结构层之外）。
+   Apple 的层次是"一层材质 + 板上浮卡片"，不是"每块都模糊"。 */
 :root[data-theme="glass"] .quick-body{
-  background:rgba(255,255,255,var(--glass-a)) !important;
-  backdrop-filter:blur(40px) saturate(205%);
-  -webkit-backdrop-filter:blur(40px) saturate(205%);
-  border:1px solid rgba(255,255,255,.45);
+  position:relative;
+  background:rgba(255,255,255,var(--gm-a)) !important;
+  backdrop-filter:blur(var(--gm-blur)) saturate(var(--gm-sat));
+  -webkit-backdrop-filter:blur(var(--gm-blur)) saturate(var(--gm-sat));
+  border:1px solid rgba(255,255,255,.55);
   box-shadow:
-    inset 0 1px 0 rgba(255,255,255,.85),
-    inset 0 -1px 0 rgba(15,23,42,.05),
+    inset 0 1px 0 var(--gm-rim),
+    inset 0 -1px 0 var(--gm-under),
+    inset 0 0 0 .5px var(--gm-edge),
     0 10px 40px rgba(23,43,77,.10);
 }
-:root[data-theme="glass"] .qcard:hover{
-  background:rgba(255,255,255,.62);
-  border-color:rgba(47,111,235,.35);
-  box-shadow:inset 0 0 0 1px rgba(47,111,235,.25);
+/* 噪点：只铺在玻璃**板**上，一次。
+   原来是每张卡一个 ::after —— 几十张卡 = 几十个合成层，而且 overlay 在浅色上几乎无效。 */
+:root[data-theme="glass"] .quick-body::after{
+  content:''; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  z-index:0; opacity:.05; mix-blend-mode:soft-light;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
+/* hover：抬 1px + 影加深（原来只换背景色、不动位置，缺"被拿起"的手感） */
+:root[data-theme="glass"] .qcard:hover{
+  background:var(--card-hover);
+  border-color:rgba(47,111,235,.35);
+  transform:translateY(-1px);
+  box-shadow:var(--shadow-card-hover),0 0 0 3px var(--accent-soft);
+}
+/* 文字 vibrancy：深字 + 浅描边（资料里 C# 版"文字深色+白描边"的浅色变体） */
+:root[data-theme="glass"] .qcard .qname,
+:root[data-theme="glass"] .diag-card-title{
+  text-shadow:0 1px 0 rgba(255,255,255,.70);
+}
+/* 阅读面：零模糊、零半透明（既有红线：日志 / 终端 / 投屏绝不盖玻璃）。
+   --surface 已是 .93，这里再显式关掉 blur，防止将来有人给这些面加玻璃。 */
+:root[data-theme="glass"] .tx-body,
+:root[data-theme="glass"] .fs-pane,
+:root[data-theme="glass"] .cast-cell,
+:root[data-theme="glass"] .fs-list,
+:root[data-theme="glass"] .logbox{
+  backdrop-filter:none !important;
+  -webkit-backdrop-filter:none !important;
+}
+/* 降级 1：不支持 backdrop-filter —— 必须连板一起退，否则是"半透明 + 无模糊"最差组合 */
 @supports not (backdrop-filter: blur(1px)){
-  :root[data-theme="glass"] .topbar,
-  :root[data-theme="glass"] .qnav,
+  :root[data-theme="glass"] .quick-body{ background:#FBFDFF !important; }
+  :root[data-theme="glass"] .titlebar,
+  :root[data-theme="glass"] .quick-nav,
   :root[data-theme="glass"] .v15-pop,
   :root[data-theme="glass"] .wadb-pop,
   :root[data-theme="glass"] .cf-panel,
@@ -203,6 +351,24 @@ body::before{
     background:var(--glass-fallback);
     box-shadow:0 1px 2px rgba(15,23,42,.08), 0 8px 24px rgba(15,23,42,.10);
   }
+}
+/* 降级 2：用户开启"降低透明度" → 全部退回近实色（优先级高于主题） */
+@media (prefers-reduced-transparency: reduce){
+  :root[data-theme="glass"] .quick-body,
+  :root[data-theme="glass"] .titlebar,
+  :root[data-theme="glass"] .quick-nav,
+  :root[data-theme="glass"] .v15-pop,
+  :root[data-theme="glass"] .wadb-pop,
+  :root[data-theme="glass"] .cf-panel,
+  :root[data-theme="glass"] .qsearch-pop{
+    backdrop-filter:none !important;
+    -webkit-backdrop-filter:none !important;
+    background:var(--glass-fallback) !important;
+  }
+}
+/* 降级 3：减少动效 */
+@media (prefers-reduced-motion: reduce){
+  :root[data-theme="glass"] .qcard:hover{ transform:none; }
 }
 :root{
   /* 8pt 网格 / 连续圆角 / 语义化阴影 / 统一时长与曲线（工具型：≤300ms） */
@@ -3295,9 +3461,10 @@ body.v16-tabdrag .page{
   background:var(--surface);
 }
 
-/* 投屏页与文件页也一起收进去，否则四个页签的边距各不相同，切页会"跳"一下 */
-  border-radius:var(--r-5);
-}
+/* 2026-11-29：这里原本是一段"投屏页与文件页也一起收进去"的规则，
+   但**选择器那一行在历史编辑中丢了**，只剩 `border-radius` + `}`。
+   悬空的声明块会产生一个多余的右括号（浏览器会跳过，但会让 CSS 括号计数失衡，
+   也让那条圆角规则从未生效过）。选择器已无法还原，这里直接清掉残块。 */
 
 /* ---------------------------------------------------------------------------
    §2 浅色主题的窗口边界（需求 4）
@@ -7490,11 +7657,14 @@ body[data-navlabels="0"] .filenav-item.active::after{
         <div class="set-col" style="margin-top:12px;">
           <div class="set-h" style="margin:0 0 6px;">玻璃透明度</div>
           <div style="display:flex;align-items:center;gap:10px;">
-            <input type="range" id="set-glass-a" min="8" max="60" step="2" value="24"
+            <!-- 2026-11-29：区间 8~60 → 34~74。
+                 24% 时玻璃板太透，正文直接压在极光上（真实缺陷，不是口味问题）。
+                 下限 34% 是"字还读得清"的门槛。 -->
+            <input type="range" id="set-glass-a" min="34" max="74" step="2" value="52"
                    oninput="setGlassAlpha(this.value)" style="flex:1;min-width:0;">
-            <span class="set-fsize-hint" id="set-glass-a-val" style="width:46px;text-align:right;">24%</span>
+            <span class="set-fsize-hint" id="set-glass-a-val" style="width:46px;text-align:right;">52%</span>
           </div>
-          <div class="set-fsize-hint">仅「玻璃」主题生效：数值越小越透</div>
+          <div class="set-fsize-hint">仅「玻璃」主题生效：数值越小越透（低于 34% 会自动抬到 34%）</div>
         </div>
         <div class="set-fsize-hint" id="set-display-hint"></div>
       </section>
@@ -16921,12 +17091,14 @@ setVrMode('in');
 function onFilePath(path){
   if(!path) return;
 
-  /* ★ 2026-11-29（任务4）：在「文本阅读」子视图里拖入/送入一个文件，
-     正确的行为是**用编辑器打开它**。
-     之前这里不问子视图，一律走"上传到车机"分支 ——
-     设备没连时又落到终端输入框里，用户两边都看不到内容，
-     表现就是"打开外部文本无效"。 */
-  if(_tab === 'file' && typeof _fileNavCur !== 'undefined' && _fileNavCur === 'text'){
+  /* ★ 2026-11-29：判据从 `_tab==='file' && _fileNavCur==='text'` 放宽为
+     "文本阅读子视图当前可见"。原因：`_tab` 在某些入口（帮助跳转 / 会话恢复 /
+     旧快捷键）里可能还是别的值，而子视图其实已经显示了 —— 那种情况下
+     旧判据会落到"上传到车机"，用户拖进来的文件就进了设备目录，编辑器毫无反应。 */
+  var _txView = document.getElementById('fileview-text');
+  var _txOn = (_txView && _txView.classList.contains('active'))
+           || (typeof _fileNavCur !== 'undefined' && _fileNavCur === 'text');
+  if(_txOn){
     try { post('textopen', '', undefined, undefined, { path: path }); } catch(e){}
     return;
   }
@@ -20364,8 +20536,20 @@ function fontById(id){
 function b64enc(s){
   try { return btoa(unescape(encodeURIComponent(String(s)))); } catch (e) { return ''; }
 }
+/* 2026-11-29：原来用 decodeURIComponent(escape(atob(s)))——
+   遇到任何非法 UTF-8 序列会**整段抛异常**，catch 里返回空串。
+   表现就是"标签页出来了、内容空白"，而且没有任何报错（这条最难查）。
+   改成 TextDecoder：非法序列替换成 U+FFFD，不抛，至少能看到大体内容。 */
 function b64dec(s){
-  try { return decodeURIComponent(escape(atob(String(s)))); } catch (e) { return ''; }
+  try{
+    var bin = atob(String(s));
+    if (typeof TextDecoder === 'function'){
+      var u8 = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return new TextDecoder('utf-8').decode(u8);
+    }
+    return decodeURIComponent(escape(bin));
+  }catch(e){ return ''; }
 }
 
 function applyFont(id, silent){
@@ -20465,12 +20649,15 @@ function setNavLabels(v){
   try { toast(on ? '导航栏已显示名称' : '导航栏已切换为仅图标', 'ok'); } catch (e) {}
 }
 
-/* 2026-11-27：玻璃透明度（0.08 ~ 0.60），存进 prefs.glassA，切主题/重启都保留 */
+/* 2026-11-29：玻璃板不透明度（0.34 ~ 0.74），存进 prefs.glassA，切主题/重启都保留。
+   区间从 8~60 收到 34~74：24% 时正文直接压在极光上，读不清。
+   注意 --glass-a 现在只决定"板"的填充；卡片/浮层由 CSS 里的 --gm-a 派生，
+   始终比板更实一档（Apple 的层级：板 < 卡 < 浮层）。 */
 function setGlassAlpha(v){
   var n = parseInt(v, 10);
-  if(isNaN(n)) n = 24;
-  if(n < 8) n = 8;
-  if(n > 60) n = 60;
+  if(isNaN(n)) n = 52;
+  if(n < 34) n = 34;
+  if(n > 74) n = 74;
   var a = (n / 100).toFixed(2);
   try{ document.documentElement.style.setProperty('--glass-a', a); }catch(e){}
   var lab = document.getElementById('set-glass-a-val');
@@ -20480,7 +20667,7 @@ function setGlassAlpha(v){
   try{ _prefs.glassA = n; prefsSave(); }catch(e){}
 }
 function applyGlassAlpha(n){
-  if(n === undefined || n === null || n === '') n = 24;
+  if(n === undefined || n === null || n === '') n = 52;
   setGlassAlpha(n);
 }
 
@@ -21082,6 +21269,59 @@ function txConvertEnc(){
 function txOpen(){
   post('textopen', '');
 }
+
+/* ============================================================================
+   2026-11-29（缺陷修复）：把文件拖进「文本阅读」= 用编辑器打开
+
+   ★ 之前为什么"打不开"：
+     #fileview-text / #tx-body / #tx-edit 上**一个 drop 监听都没有**。
+     往 WebView2 里拖文件，Chromium 走浏览器默认行为 —— 直接导航到那个文件，
+     整个应用界面被一个纯文本页顶掉（或者什么都不发生）。
+     onFilePath 里那条 `_fileNavCur==='text'` 分支只能被「APK 路径输入框」的
+     落点触发，在文本阅读里永远走不到 —— 所以上一轮的"修复"是空的。
+   ========================================================================== */
+(function bindTxDrop(){
+  function bind(){
+    var zone = document.getElementById('fileview-text');
+    if (!zone || zone.__txDropBound) return;
+    zone.__txDropBound = true;
+
+    function stop(ev){ ev.preventDefault(); ev.stopPropagation(); }
+    zone.addEventListener('dragenter', stop, false);
+    zone.addEventListener('dragover', function(ev){
+      stop(ev);
+      try { ev.dataTransfer.dropEffect = 'copy'; } catch (e) {}
+    }, false);
+    zone.addEventListener('drop', function(ev){
+      stop(ev);
+      var f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (!f) return;
+      try {
+        // 用 File 对象换真实路径：C# 解出 path 后回 filePath，再走 onFilePath
+        window.chrome.webview.postMessageWithAdditionalObjects('fileDrop', [f]);
+      } catch (e) {
+        try { toast('这个环境拿不到拖入文件的路径，请点「打开」选择', 'err'); } catch (e2) {}
+      }
+    }, false);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+})();
+
+/* 全局兜底：只要有"文件"被拖进窗口就 preventDefault。
+   否则浏览器默认会导航到该文件，把整个界面顶掉（这条是上面那个缺陷的根因之一）。 */
+document.addEventListener('dragover', function(ev){
+  try {
+    var t = ev.dataTransfer && ev.dataTransfer.types;
+    if (t && Array.prototype.indexOf.call(t, 'Files') >= 0) ev.preventDefault();
+  } catch (e) {}
+}, false);
+document.addEventListener('drop', function(ev){
+  try {
+    if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) ev.preventDefault();
+  } catch (e) {}
+}, false);
+
 function txSave(asNew){
   var d = txDoc();
   if (!d) return;
@@ -21491,6 +21731,15 @@ function v12OnMessage(msg){
         if (pf && !pf.classList.contains('active')) switchTab('file');
         if (typeof fileNavSwitch === 'function') fileNavSwitch('text');
       } catch (e) {}
+      /* 2026-11-29：回包可能是"有元信息、没内容"（解码失败 / 服务端 B64 失败）。
+         以前这种情况 txApplyFile 会建一个空白标签页 + toast「已打开」，
+         看起来就是"打开了但是空的"。这里显式拦一次并说清原因。 */
+      if (!msg.data && Number(msg.size) > 0){
+        try {
+          toast('读取到了 ' + msg.size + ' 字节，但内容解码失败（可能是编码问题）', 'err');
+        } catch (e) {}
+        return true;
+      }
       txApplyFile(msg);
       try { if (txEl()) txEl().focus(); } catch (e) {}
       return true;
