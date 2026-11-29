@@ -124,7 +124,16 @@ function runAll(){
   if(row2){
     var cs = getComputedStyle(row2);
     ok('容器是 grid', cs.display === 'grid', cs.display);
-    ok('宽屏 2 列', (cs.gridTemplateColumns.match(/px/g)||[]).length === 2, cs.gridTemplateColumns);
+    /* 2026-11-29 跟到现状。远端 2026-11-23 把 .tt-row2 从「写死 2 列 + 媒体查询」
+       改成 repeat(auto-fit, minmax(320px, 1fr)) ——
+       原因：125% 缩放的 1080p 屏 CSS 视口只有 ~880px，会命中 max-width:980
+       把两列压成一列，用户看到"上下堆叠"。
+       auto-fit 在宽屏会生成第 3 条被折叠的 0px 列，所以"px 出现 2 次"不再成立。
+       断言改为：**有宽度的列 ≥ 2**（这才是"并排"的本质）。 */
+    var cols = (cs.gridTemplateColumns || '').split(/\s+/).filter(function(w){
+      return parseFloat(w) > 100;
+    });
+    ok('宽屏至少 2 列并排（auto-fit）', cols.length >= 2, cs.gridTemplateColumns);
 
     var logBox = document.getElementById('tt-log-box');
     var crashBox = document.getElementById('tt-crash-box');
