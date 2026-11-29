@@ -83,8 +83,10 @@ JS = r"""
       // 2026-11-22（第 11 批需求）：末尾再追加「诊断」页。
       // 顺序仍然冻结在前，只在尾部追加，不影响既有习惯。
       // 2026-11-22（第 17 批）：仪表页签已删除（并入「指令 → Scrcpy投屏」面板）
-      ok('页签顺序为 指令→终端→文件→Monkey→诊断',
-         order.join(',') === 'quick,cmd,file,monkey,diag', order.join(','));
+      /* 2026-11-29：末尾新增「Agent 工作台」页签（agent_workbench/）。
+         页签顺序仍冻结在前五个，只在尾部追加。 */
+      ok('页签顺序为 指令→终端→文件→Monkey→诊断→Agent',
+         order.join(',') === 'quick,cmd,file,monkey,diag,agent', order.join(','));
       ok('第一个页签文字是「指令」', tabs[0].textContent.trim() === '指令', tabs[0].textContent);
       ok('第二个页签文字是「终端」', tabs[1].textContent.trim() === '终端', tabs[1].textContent);
       ok('第三个页签文字是「文件」', tabs[2].textContent.trim() === '文件',
