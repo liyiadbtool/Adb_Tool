@@ -16143,9 +16143,21 @@ function qcardClick(e, j){
     var card0 = e.target.closest('.qcard');
     var g0 = card0 && card0.querySelector('.qgear');
     if(g0){ var r0=g0.getBoundingClientRect();
-      if(e.clientX>=r0.left-3 && e.clientX<=r0.right+3 && e.clientY>=r0.top-3 && e.clientY<=r0.bottom+3) return; }
+      /* 2026-11-29：先确认齿轮**真的可见**再参与命中测试。
+         隐藏/未布局的元素 rect 全是 0，此时任何 (0,0) 附近的点击
+         （合成事件、无坐标的程序化 click）都会被误判成"点在齿轮上"而被吞掉。
+         实测症状：测试里 card.click() 后既不执行也不填参数，全无响应。 */
+      if(r0.width > 0 && r0.height > 0 &&
+         e.clientX>=r0.left-3 && e.clientX<=r0.right+3 &&
+         e.clientY>=r0.top-3 && e.clientY<=r0.bottom+3) return; }
   }
-  if(e && _mdX >= 0 && (Math.abs(e.clientX-_mdX)+Math.abs(e.clientY-_mdY)) > 6){ _mdX=-1; return; }
+  /* 2026-11-29：程序化点击（.click() / 辅助技术触发）**没有按下-抬起过程**，
+     e.detail === 0 且没有任何 mousedown，此时用"按下到抬起的位移"去否决
+     会把正常点击吞掉（实测：card.click() 后既不执行也不填参数）。
+     只在真实指针事件（detail > 0）时做位移否决。 */
+  if(e && e.detail !== 0 && _mdX >= 0 &&
+     (Math.abs(e.clientX-_mdX)+Math.abs(e.clientY-_mdY)) > 6){ _mdX=-1; return; }
+  _mdX = -1;   // 用后即清，避免残留影响下一次点击
   if(Date.now() < _suppressClickUntil) return;
 
   var t = e && e.target;
