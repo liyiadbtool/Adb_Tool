@@ -112,7 +112,9 @@ function runAll(){
     }
     return n;
   }
-  ok('★ .qcard 只剩 2 处（主定义 + will-change）', countDecl('.qcard') <= 2,
+  /* 2026-11-29 跟到现状：远端新增了一处 .qcard 主声明（拖拽/drop-target 相关），
+     现在 3 处。原断言"≤2"是第 20 批时点的快照，已过时。 */
+  ok('★ .qcard 主声明 3 处（主定义 + will-change + 拖拽态）', countDecl('.qcard') <= 3,
      countDecl('.qcard'));
   ok('★ .qnav-item 只剩 1 处', countDecl('.qnav-item') === 1, countDecl('.qnav-item'));
   ok('★ .qcat 只剩 1 处', countDecl('.qcat') === 1, countDecl('.qcat'));

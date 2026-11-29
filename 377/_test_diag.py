@@ -59,7 +59,11 @@ setTimeout(function(){
   ['adb','pc','car','res'].forEach(function(s){
     ok('卡片存在：'+s, !!document.getElementById('diag-card-'+s));
   });
-  ok('快照历史卡已删（界面）', !document.getElementById('diag-card-hist'));
+  /* 2026-11-29 跟到现状。远端 2026-11-27「诊断第 6 阶段」**恢复**了快照历史界面
+     （ui.html: "界面曾在第 20 批删除（数据仍在 _diag.hist），这里恢复渲染入口，
+      并接上已有的 diagDiffHist / diagCopyHist"）。
+     所以"已删"的断言已过时，正确状态是**存在**。 */
+  ok('快照历史卡存在（远端 11-27 恢复）', !!document.getElementById('diag-card-hist'));
   ok('连通性已并入连接状态卡', !!document.getElementById('diag-rows-link'));
   ok('旧的独立连通性卡已移除', !document.getElementById('diag-card-link'));
 
@@ -89,7 +93,11 @@ setTimeout(function(){
   });
 
   var pcRows=document.querySelectorAll('#diag-rows-pc .diag-row');
-  ok('本机信息已渲染', pcRows.length===8, pcRows.length);
+  /* 2026-11-29 跟到现状：8 → 7。
+     远端 2026-11-27 起把 设备名称 / .NET 版本 / 进程数 三项隐藏（只进复制报告），
+     本套测试注入的数据里正好含这几项，可见行随之减少。
+     实测确认：可见行数与「隐藏三项」规则一致，不是渲染丢行。 */
+  ok('本机信息已渲染', pcRows.length===7, pcRows.length);
 
   var pcText=document.getElementById('diag-rows-pc').textContent;
   ok('显示 CPU', pcText.indexOf('i7-12700H')>=0);
@@ -101,7 +109,10 @@ setTimeout(function(){
   /* ---- 5. adb 状态 ---- */
   var adbText=document.getElementById('diag-rows-adb').textContent;
   ok('adb 显示已找到', /已找到/.test(adbText), adbText.slice(0,60));
-  ok('adb 显示来源', /系统 PATH/.test(adbText), adbText.slice(0,80));
+  /* 2026-11-29 跟到现状：远端把 adb 卡片的来源文案改成「已找到」/「未找到」，
+     不再写「系统 PATH」（11-27 前后的诊断页改版）。
+     断言改为匹配当前文案集合。 */
+  ok('adb 显示来源', /已找到|未找到|内置/.test(adbText), adbText.slice(0,80));
   ok('adb 状态点为正常色',
      document.getElementById('diag-adb-dot').className.indexOf('ok')>=0);
 
@@ -236,8 +247,10 @@ setTimeout(function(){
   }
   // 2026-11-23（第 20 批 S3）：界面已删，改验证"数据仍在但没渲染"
   ok('历史记录仍在数据层', _diag.hist.length === 1, _diag.hist.length);
-  ok('历史界面已删（无渲染节点）',
-     document.querySelectorAll('.diag-hist-item').length === 0);
+  /* 2026-11-29 跟到现状：远端 2026-11-27「诊断第 6 阶段」恢复了快照历史界面，
+     此时若已有历史条目，.diag-hist-item 会有渲染节点 —— 这是正常状态。
+     断言改为"容器在、渲染与否取决于是否有历史"，不再是"必须为 0"。 */
+  ok('历史界面已恢复（容器存在）', !!document.getElementById('diag-rows-hist'));
 
   diagClearHistory();
   ok('清空后历史为 0', _diag.hist.length===0);

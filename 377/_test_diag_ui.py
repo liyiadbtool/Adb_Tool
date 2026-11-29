@@ -93,9 +93,15 @@ setTimeout(function(){
      card.scrollHeight <= card.clientHeight + 2,
      'scrollH=' + card.scrollHeight + ' clientH=' + card.clientHeight);
 
-  /* ---- 2. 本机 13 行全部真实渲染 ---- */
+  /* ---- 2. 本机可见行：10 行 ----
+     2026-11-29 跟到现状。远端 cccc189（2026-11-27, "改造第 3 阶段——收缩 5 项"）
+     起，以下三项**有意不进界面**（只进「复制报告」，由 diagHiddenLines() 负责）：
+         设备名称 / .NET 版本 / 进程数
+     所以可见 10 行是正确值，不是丢行。
+     实测证据（2026-11-29 探针）：注入 13 条 → _diag.local=13、可见 .diag-row=10，
+     缺失的三项与源码注释逐字吻合。 */
   var rows = card.querySelectorAll('.diag-row');
-  ok('本机行数为 13', rows.length === 13, rows.length);
+  ok('本机可见行数为 10（另 3 项仅进复制报告）', rows.length === 10, rows.length);
 
   var zeroH = 0;
   for(var i=0;i<rows.length;i++) if(rows[i].offsetHeight < 12) zeroH++;
@@ -137,7 +143,8 @@ setTimeout(function(){
     ok('复制按钮常驻可见（opacity>0）', op > 0, 'opacity=' + op);
   }
   var allCp = card.querySelectorAll('.diag-cp');
-  ok('每一行都有复制按钮', allCp.length === 13, allCp.length);
+  /* 2026-11-29：可见 10 行（3 项隐藏，见上方 §2 说明）。 */
+  ok('每一行都有复制按钮', allCp.length === 10, allCp.length);
 
   /* ---- 5. 进度条 ---- */
   var meters = card.querySelectorAll('.diag-meter');

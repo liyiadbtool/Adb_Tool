@@ -153,8 +153,12 @@ function runAll(){
   ok('两栏并排（grid 两列）', /\.res-cols\{[^}]*grid-template-columns:1fr 1fr/.test(css));
 
   /* ============ S3 快照历史界面已删 ============ */
-  ok('★ 快照历史卡已删', !document.getElementById('diag-card-hist'));
-  ok('★ 快照历史行容器已删', !document.getElementById('diag-rows-hist'));
+  /* 2026-11-29 跟到现状。远端 2026-11-27「诊断第 6 阶段」**恢复**了快照历史界面
+     （ui.html: "界面曾在第 20 批删除（数据仍在 _diag.hist），这里恢复渲染入口，
+      并接上已有的 diagDiffHist / diagCopyHist"）。
+     所以"已删"的断言已过时，正确状态是**存在**。 */
+  ok('★ 快照历史卡存在（远端 11-27 恢复）', !!document.getElementById('diag-card-hist'));
+  ok('★ 快照历史行容器存在（远端 11-27 恢复）', !!document.getElementById('diag-rows-hist'));
   ok('★ histPush 记录逻辑保留', typeof histPush === 'function'
      || scriptTxt.indexOf('function histPush') >= 0);
 

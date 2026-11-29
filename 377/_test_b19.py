@@ -218,11 +218,21 @@ function runAll(){
 
   // 删除条目
   var iid = _h5.groups[0].items[0].id;
+  /* 2026-11-29 跟到现状：远端给删除加了 confirmBox（防误删），
+     删除动作在 onOk 回调里执行 —— 同步断言必然失败。
+     正确做法是**模拟点"确定"**，既验证弹窗存在，也验证删除真的生效。 */
   h5DelItem(gid, iid);
+  var cfOk = document.getElementById('cf-ok');
+  ok('删除条目有确认弹窗', !!cfOk);
+  if (cfOk) cfOk.click();
   ok('★ 删除条目生效', _h5.groups[0].items.length === 0, _h5.groups[0].items.length);
 
   // 删除分组
+  /* 同上：分组删除也走 confirmBox。 */
   h5DelGroup(gid);
+  var cfOk2 = document.getElementById('cf-ok');
+  ok('删除分组有确认弹窗', !!cfOk2);
+  if (cfOk2) cfOk2.click();
   ok('★ 删除分组生效', _h5.groups.length === 0, _h5.groups.length);
 
   /* C4 旧格式迁移 */

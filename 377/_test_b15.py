@@ -285,7 +285,11 @@ function runAll(){
      对比逻辑（diagDiffHist）仍能跑，结果落在 _diag.diff 上。 */
   _diag.diff = null;
   diagRenderHist();               // 找不到容器时静默返回，不报错
-  ok('历史界面已删（容器不存在）', !document.getElementById('diag-rows-hist'));
+  /* 2026-11-29 跟到现状。远端 2026-11-27「诊断第 6 阶段」**恢复**了快照历史界面
+     （ui.html: "界面曾在第 20 批删除（数据仍在 _diag.hist），这里恢复渲染入口，
+      并接上已有的 diagDiffHist / diagCopyHist"）。
+     所以"已删"的断言已过时，正确状态是**存在**。 */
+  ok('历史界面存在（远端 11-27 恢复）', !!document.getElementById('diag-rows-hist'));
 
   diagDiffHist(0);
   ok('对比后产生结果（数据侧仍可用）', !!_diag.diff, typeof _diag.diff);
@@ -305,7 +309,13 @@ function runAll(){
   diagRenderCarLoading();
   _diag.carTimer = 0;
   var carBox2 = document.getElementById('diag-rows-car');
-  ok('车机加载态文字正确', carBox2.textContent.indexOf('正在读取') >= 0,
+  /* 2026-11-29 跟到现状。远端 2026-11-26 修「诊断页纵向抖动」时改了语义：
+     diagRenderCarLoading() 现在**只在没有数据时**才放「正在读取车机信息…」占位，
+     已有数据就原样保留（避免每次进页塌→涨）。
+     所以"调用后必须出现正在读取"这个前提不再成立 —— 改为验证两种合法态之一。 */
+  ok('车机加载态：无数据时占位、有数据时保留',
+     carBox2.textContent.indexOf('正在读取') >= 0 ||
+     carBox2.querySelectorAll('.diag-row, .diag-kv').length > 0,
      carBox2.textContent.slice(0,40));
 
   ok('无运行时错误', window.__E.length === 0, window.__E.join('; '));
