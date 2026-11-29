@@ -135,15 +135,22 @@ setTimeout(function(){
 
   var cols = document.querySelector('#diag-scroll .diag-cols');
   ok('诊断页分栏容器存在（.diag-cols）', !!cols);
-  /* 2026-11-29 第二轮：多列改**固定两列栅格**。
-     多列会在内容变化时移动"分栏点"，卡片跨列搬家（点开资源占用，车机信息会跳位）。
-     栅格给每张卡固定座位。 */
-  var colsTpl = cols ? getComputedStyle(cols).gridTemplateColumns : '';
-  ok('宽屏下为 2 列（栅格）',
-     (colsTpl.match(/px/g) || []).length === 2, colsTpl);
-  ok('同一行两张卡等高（align-items:stretch）',
-     cols && getComputedStyle(cols).alignItems === 'stretch',
-     cols ? getComputedStyle(cols).alignItems : 'no-node');
+  /* 2026-11-30（第 23 批）：布局定稿 = 第一行等高栅格（.diag-top）
+     + 下面两列独立栈（.diag-flow > .diag-stack）。
+     为什么不再用整个 .diag-cols 当栅格：栅格每行高度由该行最高的卡决定，
+     折叠的「本机信息」（40px）和「车机信息」（250px+）同行时下面就空一大片。
+     ⚠ 另外 .diag-scroll 上**禁止**出现 column-count —— 多列容器有确定高度时会
+     向右生成溢出列，被 overflow-x:hidden 裁掉，卡片就"消失"了（真实故障）。 */
+  var topEl = document.querySelector('#diag-scroll .diag-top');
+  var topTpl = topEl ? getComputedStyle(topEl).gridTemplateColumns : '';
+  ok('第一行为 2 列栅格（.diag-top）',
+     (topTpl.match(/px/g) || []).length === 2, topTpl);
+  ok('第一行两块等高（align-items:stretch）',
+     topEl && getComputedStyle(topEl).alignItems === 'stretch',
+     topEl ? getComputedStyle(topEl).alignItems : 'no-node');
+  ok('滚动容器不是多列容器（禁止 column-count）',
+     getComputedStyle(document.getElementById('diag-scroll')).columnCount === 'auto',
+     getComputedStyle(document.getElementById('diag-scroll')).columnCount);
 
   var adbCard = document.getElementById('diag-card-adb');
   ok('连接状态卡不再通栏（与其它卡等宽）',
@@ -155,7 +162,7 @@ setTimeout(function(){
      'adbW=' + Math.round(adbW) + ' pcW=' + Math.round(pcW));
 
   /* 用户明确要求：两列 × 每列 3 个。6 个块 → 左 3 右 3 */
-  var blocks = document.querySelectorAll('#diag-scroll .diag-cols > *');
+  var blocks = document.querySelectorAll('#diag-scroll .diag-top > *, #diag-scroll .diag-stack > .diag-card');
   var leftCount = 0, rightCount = 0;
   if (blocks.length){
     var mid = blocks[0].getBoundingClientRect().left + 1;

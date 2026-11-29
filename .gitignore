@@ -17,6 +17,8 @@ adb_log_gui/ffmpeg.exe
 377/_test_*.html
 377/_*_probe.html
 377/_dbg*.html
+# 截图/量测产物（_shot_ui.py / _shot_real_diag.py 输出）
+377/_out/
 
 # ---- 本机运行态：程序会往里写 accent= / prefs= / 设备信息 ----
 # 注意：adb_log_gui/adb_log_export.ini 是**构建用模板**，必须入库（见文件末尾的 ! 规则）

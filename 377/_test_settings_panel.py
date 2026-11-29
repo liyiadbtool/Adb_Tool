@@ -190,7 +190,15 @@ setTimeout(function(){
         /* ---------- 需求12：布局顺序 外观 → 工具 ---------- */
         var hs = document.querySelectorAll('.set-body .set-h');
         var order = [];
-        for (var q = 0; q < hs.length; q++) order.push(hs[q].textContent.trim());
+        /* 2026-11-30：.set-h 里现在可能挂"当前值"（如 adb 路径），
+           只取**文本节点**才是小节名，否则会读成 "adb—"。 */
+        for (var q = 0; q < hs.length; q++){
+          var t = '';
+          for (var nn = 0; nn < hs[q].childNodes.length; nn++){
+            if (hs[q].childNodes[nn].nodeType === 3) t += hs[q].childNodes[nn].textContent;
+          }
+          order.push(t.trim());
+        }
         /* 2026-11-25：新增「导出路径」一节（放在末尾）；
            2026-11-30（用户要求 #7）：改名「导出」并在其后新增「adb」一节，
            顺序断言随之调整：外观在前 → 工具在中 → 导出 / adb 收尾。 */

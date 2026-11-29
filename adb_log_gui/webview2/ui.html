@@ -512,7 +512,9 @@ body{
   white-space:nowrap;user-select:none;-webkit-user-select:none;
 }
 .logpill .ltag{font-size:11px;color:var(--text-faint);font-family:var(--font-ui);}
-.logpill .lv{color:var(--accent);}
+/* 2026-11-30（用户反馈 #1）：等级文字原来跟强调色走 —— 强调色改成红/橙时，
+   "日志 未知"看着像报错。等级是语义信息，固定用等级色系的 INFO 绿。 */
+.logpill .lv{color:var(--lv-i);}
 /* 需求：日志等级按 V/D/I/W/E 分色（2026-11-12） */
 .logpill[data-lv="V"] .lv{color:var(--lv-v);}
 .logpill[data-lv="D"] .lv{color:var(--lv-d);}
@@ -593,7 +595,8 @@ body{
 .logbox::-webkit-scrollbar{width:12px;}
 .logbox::-webkit-scrollbar-thumb{background:var(--border);border:4px solid transparent;background-clip:content-box;border-radius:var(--r-3);}
 .ln{white-space:pre-wrap;word-break:break-all;overflow-wrap:anywhere;}
-.c-ok{color:var(--accent);}.c-err{color:var(--err);}.c-dim{color:var(--text-dim);}.c-faint{color:var(--text-faint);}.c-path{color:var(--text);}
+/* 2026-11-30（用户反馈 #1）：成功/失败是语义，固定用 --ok/--err，不跟强调色 */
+.c-ok{color:var(--ok);}.c-err{color:var(--err);}.c-dim{color:var(--text-dim);}.c-faint{color:var(--text-faint);}.c-path{color:var(--text);}
 .echo{display:flex;gap:8px;margin:12px 0 3px;}
 .echo .pmt{color:var(--text-faint);}
 .echo .cmd{color:var(--text);font-weight:600;}
@@ -1009,7 +1012,7 @@ body{
   font-size:11px;padding:0 4px;border-radius:var(--r-1);line-height:15px;font-weight:600;
   white-space:nowrap;
 }
-.fb-row .fb-meta .badge.ok{color:var(--accent);background:var(--accent-soft);}
+.fb-row .fb-meta .badge.ok{color:var(--ok);background:var(--ok-soft);}
 .fb-row .fb-meta .badge.err{color:var(--err);background:var(--err-soft);}
 /* 耗时：右对齐定宽，个位/万位数字都对齐在同一列 */
 .fb-row .fb-meta .d{
@@ -1651,7 +1654,7 @@ input:disabled,select:disabled,textarea:disabled{
 /* 视图五态：loading / empty / error / success（不改变内容，只统一外观） */
 .fs-empty,.fs-info,.ui-empty,.log-empty{ color:var(--text-faint); }
 .fs-empty.err,.fb-row.err .fb-meta,.toast.err{ color:var(--err); }
-.toast.ok,.fb-row .fb-meta .badge.ok{ color:var(--accent); }
+.toast.ok,.fb-row .fb-meta .badge.ok{ color:var(--ok); }
 .spin{ animation:spin 900ms linear infinite; }
 @keyframes spin{ to{ transform:rotate(360deg); } }
 .qcard.running,.cast-cell.on{ border-color:var(--accent); }
@@ -2531,6 +2534,14 @@ html[data-winmax="1"] .rz{display:none;}
   letter-spacing:.4px;margin-bottom:10px;display:flex;align-items:baseline;gap:8px;
 }
 .set-sub{font-weight:400;font-size:12px;color:var(--text-faint);letter-spacing:0;}
+/* 2026-11-30（用户反馈 #5）：小节标题行里内联的"当前值"（如 adb 路径）。
+   原来是标题下面两行 kv（当前路径 2 行 + 来源 1 行），把面板撑长还都是灰文案。
+   现在并到标题行、单行省略：值还在，占位只多 0 行。 */
+.set-h-sub{
+  font-weight:400;font-size:11px;color:var(--text-faint);letter-spacing:0;
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.set-h-sub + .set-h-sub{flex:0 0 auto;}
 .set-seg{
   display:flex;gap:4px;padding:3px;
   background:var(--well);border:1px solid var(--edge);border-radius:var(--r-5);
@@ -2636,6 +2647,13 @@ html[data-winmax="1"] .rz{display:none;}
   overflow:hidden;
   /* 2026-11-23：帮助框瞬时出现 */
 }
+/* ★ 2026-11-30（用户反馈 #3）：纯文字弹窗（信息卡 / 关于 / 配置文件帮助）
+   按内容自适应高度。.help-box 的 720px 是给「使用说明」那种带目录的长文档用的，
+   文案弹窗只有三四行也占满 720 → 下面一大片空白（用户截图）。
+   这里 height:auto + 同一套 max-height 兜底：内容长了内部滚动，短了贴合。 */
+.help-box--auto{ height:auto; max-height:min(720px, calc(100vh - 56px)); }
+.help-box--auto > .info-body,
+.help-box--auto > .about-box{ overflow:auto; min-height:0; }
 .help-head{
   display:flex;align-items:center;gap:12px;
   padding:12px 12px 12px 18px;border-bottom:1px solid var(--edge);flex:0 0 auto;
@@ -5319,43 +5337,58 @@ body[data-navlabels="0"] .filenav-item.active::after{
   overflow-y:auto; overflow-x:hidden;
   scrollbar-gutter:stable;
   padding:14px 18px 24px;
-  /* ★ 2026-11-29（用户要求：两列每列三个 + 空白自适应）
-     从 CSS Grid 改成**两列瀑布流**（多列布局）。
-     为什么换：Grid 的每行高度由该行**最高**的卡决定 ——「车机信息」比
-     「本机信息」高一倍，本机卡下面就留一大片空白（用户截图那条红箭头）。
-     多列布局按"列平衡高度"排，卡片紧跟上一条；展开/收起也会自动重排。
-     6 个块（结论 + 5 张卡）正好每列 3 个。
-     注意：多列是"先填满第一列再到第二列"，阅读顺序变成往下再往右，
-     对这种"状态面板"是合理的（每列各自成组）。 */
   display:block;
+  /* ★★★ 2026-11-30（第 23 批，真凶记录，别再加回来）★★★
+     这里曾经有一条 @media(max-width:1180px){ .diag-scroll{column-count:1} }
+     的残留（早期"瀑布流"实验遗留）。多列容器（multicol）一旦有**确定高度**
+     （.diag-scroll 是 flex:1，高度就是视口剩余高度），内容装不下时浏览器
+     不是往下溢出，而是**向右继续生成溢出列**：
+       实测 1076 宽窗口 → .diag-cols 被切成 3 列，宽度 3121px；
+       外层 overflow-x:hidden 一裁 → 第 2、3 列完全看不见。
+     表现就是用户报的两个现象：
+       · 窄窗口：只剩第一行两卡，下面全空、"卡片消失"；
+       · 窗口一放大（断点以上）：全部卡片又出现了。
+     同一条 @media 里那句 .diag-scroll{grid-template-columns:1fr} 是更早
+     "把 .diag-scroll 当栅格用"的残留，同样无意义（它是 block）。
+     ⇒ 结论：.diag-scroll 只负责滚动，禁止任何 column-* / grid-* 布局属性。
+     门禁：377/_test_diag_layout.py 会在 1080/1200/1400 三档宽度断言
+     scrollWidth <= clientWidth + 1 且 6 个块全部可见。 */
+  column-count:auto; columns:auto;
 }
-/* ★ 2026-11-29（第二轮）：多列改成**固定两列栅格**。
-   多列（column-count）有个致命副作用：内容一变高，浏览器的"分栏点"就变，
-   卡片会在左右列之间**搬家** —— 点开「资源占用」时车机信息突然跳到左边，
-   就是这个。栅格每张卡有固定座位，永远不会换列。
-   同时 align-items:stretch 让同一行的两张卡**等高**（用户要求），
-   短卡在行内被拉齐，行与行之间也就没有缝隙了。 */
-.diag-cols{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:12px;
-  align-items:stretch;
-}
+/* ★ 2026-11-30（第 23 批）：布局定稿 =「第一行等高 + 下面两列各自成栈」。
+   ① 单一两列栅格的问题：每行高度由该行**最高**的卡决定。「本机信息」收起
+      （40px）与「车机信息」（250px+）同行时，本机卡下方留一大片空白
+      （用户截图红箭头）；栅格做不出瀑布流。
+   ② 所以下面四张卡拆成左右两个"栈"（flex column）：卡与卡之间永远只有
+      gap 的 12px，纵向不留空洞；左右两栈互不牵连（不会出现"分栏点搬家"）。
+   ③ 第一行（结论条 + 连接状态）用户明确要求**等高**，单独用一个 grid 行
+      + align-items:stretch。
+   ④ 折叠卡只留标题栏高度（.diag-card.folded 已有 min-height:40px），
+      在栈里 flex:0 0 auto，不会被拉伸成空白壳。 */
+.diag-cols{ display:flex; flex-direction:column; gap:12px; min-width:0; }
 .diag-cols > *{ margin:0; }
-/* 基础规则是 align-self:start（内容高度），这里覆盖成拉伸以对齐同行 */
-/* 2026-11-30（用户反馈 #4）：「环境正常」是一条状态结论，不是信息卡。
-   它跟连接状态卡同处一行时会被 stretch 拉成一样高（展开连接状态 → 它也变高）。
-   这里让它保持自身高度，不参与"同行等高"。 */
-.diag-cols > .diag-verdict{ align-self:start; }
-/* 2026-11-30（用户反馈 #2）：折叠的卡片只该剩一条标题栏。
-   原来它仍被 stretch 到同行卡的高度 → 留下一个空白壳，看起来像"卡片消失了"。 */
-.diag-cols > .diag-card.folded{ align-self:start; }
-@media (max-width:900px){
-  .diag-cols{ grid-template-columns:1fr; }
+/* 名字必须避开 .diag-row —— 那是"卡片里的一行数据"（display:flex），
+   同名会让这里的第一行容器被后面的规则改成 flex（第 23 批踩过）。 */
+.diag-top{
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px; align-items:stretch;
 }
+/* 第一行两块的等高必须在"撑满"的语义下才算兑现：
+   .diag-card 全站默认 align-self:start，这里要显式放开 */
+.diag-top > .diag-verdict,
+.diag-top > .diag-card{ align-self:stretch; }
+.diag-flow{
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px; align-items:start;
+}
+.diag-stack{ display:flex; flex-direction:column; gap:12px; min-width:0; }
+/* flex 子项默认 align-items:stretch，但 .diag-card 自己有 align-self:start
+   （全站默认：高度只由内容决定）。在栈里 start 会让卡**宽度**退化成 fit-content
+   （实测 509 的列里卡只有 342 宽），所以这里显式放开拉伸：宽度撑满列、高度仍由内容定。 */
+.diag-stack > .diag-card{ flex:0 0 auto; align-self:stretch; }
 /* 窄窗口才降单列（只有一个明确断点，远离常见窗口宽度） */
-@media (max-width: 900px){
-  .diag-scroll{ grid-template-columns:1fr; }
+@media (max-width:900px){
+  .diag-top, .diag-flow{ grid-template-columns:1fr; }
 }
 
 /* 卡片：宽屏两列。整行卡片用 .diag-card--wide */
@@ -5432,9 +5465,10 @@ body[data-navlabels="0"] .filenav-item.active::after{
   background:var(--text-faint);
   flex:0 0 auto;
 }
-.diag-dot.ok{ background:var(--accent); }
+/* 2026-11-30（用户反馈 #1）：卡片标题前的状态点按语义着色（正常=--ok，告警=--lv-w） */
+.diag-dot.ok{ background:var(--ok); }
 .diag-dot.bad{ background:var(--err); }
-.diag-dot.warn{ background:var(--accent); }
+.diag-dot.warn{ background:var(--lv-w); }
 .diag-card-title{ font-size:14px; font-weight:700; color:var(--text); }
 /* ★ 2026-11-29（#6）：全站字号实测 12px×137 / 13px×86 / 11px×57，
    三档只差 1px，肉眼分不出层级 —— 实际层级全靠颜色和字重撑着。
@@ -5464,7 +5498,9 @@ body[data-navlabels="0"] .filenav-item.active::after{
 }
 @media (max-width: 1180px){
   .diag-rows--cols{ grid-template-columns:1fr; }
-  .diag-scroll{ column-count:1; }
+  /* 2026-11-30：这里原来还有一条 .diag-scroll{column-count:1} —— 就是它把诊断页
+     变成多列容器、把卡片切成 3 列丢到屏幕外（详见 .diag-scroll 上方注释）。
+     已删除，禁止加回。 */
 }
 .diag-empty{
   padding:14px 16px; font-size:12px; color:var(--text-faint);
@@ -6326,7 +6362,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
       <span class="tb-sep"></span>
     <!-- 设置入口（2026-11-15）：主题 / 强调色 / 字体 / 使用说明 / 关闭 全部收进来 -->
     <button class="icon-btn set-btn" id="settings-btn" onclick="toggleSettings()"
-            title="设置（主题 / 强调色 / 字体 / 关闭）" aria-label="设置" aria-expanded="false">
+            aria-label="设置" aria-expanded="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
     </button>
     </div>
@@ -7479,6 +7515,11 @@ body[data-navlabels="0"] .filenav-item.active::after{
                所以外层只负责滚动（height 由 flex 决定），内层高度 auto 才能正常向下长。 -->
           <div class="diag-cols">
 
+          <!-- ★ 2026-11-30（第 23 批）：第一行 = 结论条 + 连接状态，两块**等高**。
+               下面四张卡拆成左右两个 .diag-stack（各自紧跟，纵向不留空洞），
+               详见 .diag-cols 上方注释。 -->
+          <div class="diag-top">
+
           <!-- 2026-11-27：一键体检结论条（字段罗列 → 先给结论） -->
           <div class="diag-verdict" id="diag-verdict">
             <span class="diag-verdict-dot" id="diag-verdict-dot"></span>
@@ -7514,6 +7555,11 @@ body[data-navlabels="0"] .filenav-item.active::after{
             </div>
           </section>
 
+          </div><!-- /diag-top（结论条 + 连接状态，等高） -->
+
+          <div class="diag-flow">
+          <div class="diag-stack"><!-- 左栈：本机信息 → 快照历史 -->
+
           <!-- ② 本机信息（整行 + 内部两列） -->
           <section class="diag-card" id="diag-card-pc">
             <header class="diag-card-head" onclick="diagToggleCard('pc')">
@@ -7527,6 +7573,29 @@ body[data-navlabels="0"] .filenav-item.active::after{
               <div class="diag-empty">正在采集…</div>
             </div>
           </section>
+
+          <!-- 2026-11-27（诊断第 6 阶段）：快照历史 + 与当前对比。
+               界面曾在第 20 批删除（数据仍在 _diag.hist），这里恢复渲染入口，
+               并接上已有的 diagDiffHist / diagCopyHist。
+               2026-11-30：挪到左栈第二位（紧跟本机信息）—— 左右两栈各自成列，
+               不再受"同行最高卡"牵制。 -->
+          <section class="diag-card" id="diag-card-hist">
+            <header class="diag-card-head" onclick="diagToggleCard('hist')">
+              <svg class="diag-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+              <span class="diag-dot ok"></span>
+              <span class="diag-card-title">快照历史</span>
+              <span class="diag-card-note" id="diag-hist-note"></span>
+              <div class="spacer"></div>
+              <button class="diag-copy-card" onclick="event.stopPropagation();diagSaveSnapshot()" title="保存当前环境为新快照">保存快照</button>
+            </header>
+            <div class="diag-rows" id="diag-rows-hist">
+              <div class="diag-empty">还没有快照</div>
+            </div>
+          </section>
+
+          </div><!-- /diag-stack（左） -->
+
+          <div class="diag-stack"><!-- 右栈：车机信息 → 资源占用 -->
 
           <!-- ③ 车机信息（整行 + 内部两列） -->
           <section class="diag-card" id="diag-card-car">
@@ -7543,22 +7612,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
             </div>
           </section>
 
-          <!-- 2026-11-27（诊断第 6 阶段）：快照历史 + 与当前对比。
-               界面曾在第 20 批删除（数据仍在 _diag.hist），这里恢复渲染入口，
-               并接上已有的 diagDiffHist / diagCopyHist。 -->
-          <section class="diag-card" id="diag-card-hist">
-            <header class="diag-card-head" onclick="diagToggleCard('hist')">
-              <svg class="diag-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
-              <span class="diag-dot ok"></span>
-              <span class="diag-card-title">快照历史</span>
-              <span class="diag-card-note" id="diag-hist-note"></span>
-              <div class="spacer"></div>
-              <button class="diag-copy-card" onclick="event.stopPropagation();diagSaveSnapshot()" title="保存当前环境为新快照">保存快照</button>
-            </header>
-            <div class="diag-rows" id="diag-rows-hist">
-              <div class="diag-empty">还没有快照</div>
-            </div>
-          </section>
+          <!-- 2026-11-27（诊断第 6 阶段）：快照历史（2026-11-30 已移到左栈，见上） -->
 
           <!-- ⑤ 资源占用（2026-11-22 第 19 批 B2）：整行宽，含本机 + 车机两块 -->
           <section class="diag-card" id="diag-card-res">
@@ -7586,6 +7640,8 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <!-- 2026-11-23（第 20 批 S3）：快照历史**界面已删**。
                按用户要求（方案 B）只删界面，`histPush()` 的记录逻辑保留 ——
                数据仍在 _diag.hist 里，以后要加回来直接补渲染即可。 -->
+          </div><!-- /diag-stack（右） -->
+          </div><!-- /diag-flow -->
           </div><!-- /diag-cols -->
 
         </div>
@@ -7824,9 +7880,6 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <div class="spacer" style="flex:1"></div>
           <button class="btn ghost sm" onclick="closeSettings();openOutPath('')">单条覆盖…</button>
         </div>
-        <div class="set-fsize-hint">默认 <span class="mono">桌面\logcat\&lt;日期&gt;\&lt;分类&gt;</span>；
-          改根目录后所有导出跟着走（单条命令的"⚙ 自定义"优先级更高）。</div>
-
         <div class="set-kv" style="margin-top:12px">
           <span class="set-kv-k">日志保留</span>
           <span class="set-kv-v" id="set-keep-lab">不自动清理</span>
@@ -7841,25 +7894,20 @@ body[data-navlabels="0"] .filenav-item.active::after{
           </select>
           <button class="btn ghost sm" onclick="cleanLogsNow()">立即清理</button>
         </div>
-        <div class="set-fsize-hint">启动时自动删除根目录下超过保留天数的日期文件夹（只认 yyyy-MM-dd 名字）。</div>
       </section>
 
       <!-- 2026-11-30（用户要求 #7.2）：adb 路径可见可改 -->
       <section class="set-sec">
-        <div class="set-h">adb</div>
-        <div class="set-kv">
-          <span class="set-kv-k">当前路径</span>
-          <span class="set-kv-v mono" id="set-adb-path">—</span>
-        </div>
-        <div class="set-kv">
-          <span class="set-kv-k">来源</span>
-          <span class="set-kv-v" id="set-adb-src">—</span>
+        <!-- 2026-11-30（用户反馈 #5）：去掉「当前路径 / 来源」两行 kv 与底部说明。
+             路径收进小节标题行（单行省略），信息不丢、面板不再被长路径撑高。 -->
+        <div class="set-h set-h-inline">adb
+          <span class="set-h-sub mono" id="set-adb-path">—</span>
+          <span class="set-h-sub" id="set-adb-src"></span>
         </div>
         <div class="set-row">
           <button class="btn ghost sm" onclick="pickAdbExe()">选择 adb.exe…</button>
           <button class="btn ghost sm" onclick="resetAdbPath()">恢复自动查找</button>
         </div>
-        <div class="set-fsize-hint">同时装了多份 adb 会互相抢 5037 端口；这里可以固定用哪一份，改动立即生效。</div>
       </section>
     </div>
     <!-- 2026-11-22（第 8 批需求11）：底部「关闭应用 / 完成」按钮已删除。
@@ -7872,7 +7920,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
 <!-- 2026-11-22（第 8 批需求5）：配置文件说明弹层。
      设置面板里不再堆说明文字，改成"点按钮才解释"。 -->
 <div class="help-mask" id="cfg-help-mask" style="display:none;" onclick="closeCfgHelp()">
-  <div class="help-box" style="width:min(520px,92vw);" onclick="event.stopPropagation()">
+  <div class="help-box help-box--auto" style="width:min(520px,92vw);" onclick="event.stopPropagation()">
     <div class="help-head">
       <span class="help-title">配置文件</span>
       <div class="spacer" style="flex:1"></div>
@@ -7898,7 +7946,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
 
 <!-- 2026-11-30：信息型卡片弹窗（只显示说明，不执行任何命令） -->
 <div class="help-mask" id="info-mask" style="display:none;" onclick="closeInfo()">
-  <div class="help-box" style="width:min(520px,92vw);" onclick="event.stopPropagation()">
+  <div class="help-box help-box--auto" style="width:min(520px,92vw);" onclick="event.stopPropagation()">
     <div class="help-head">
       <span class="help-title" id="info-title">说明</span>
       <div class="spacer" style="flex:1"></div>
@@ -7917,7 +7965,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
 
 <!-- 2026-11-22（第 8 批需求10）：关于弹层。版本水印沿用 build-stamp 那套 C# 推送。 -->
 <div class="help-mask" id="about-mask" style="display:none;" onclick="closeAbout()">
-  <div class="help-box" style="width:min(540px,92vw);" onclick="event.stopPropagation()">
+  <div class="help-box help-box--auto" style="width:min(540px,92vw);" onclick="event.stopPropagation()">
     <div class="help-head">
       <span class="help-title">关于 Adb_Tool</span>
       <div class="spacer" style="flex:1"></div>
@@ -20973,7 +21021,11 @@ function renderPathInfo(){
   el = $v12('set-adb-path');
   if(el){ el.textContent = _pathInfo.adb || '—'; el.title = _pathInfo.adb || ''; }
   el = $v12('set-adb-src');
-  if(el) el.textContent = _pathInfo.src || '—';
+  if(el){
+    /* 2026-11-30：来源并到标题行里，没有值就不要留一个孤零零的"—" */
+    el.textContent = _pathInfo.src || '';
+    el.style.display = _pathInfo.src ? '' : 'none';
+  }
   var sel = $v12('set-logkeep');
   if(sel) sel.value = String(_pathInfo.keep || 0);
   var lab = $v12('set-keep-lab');

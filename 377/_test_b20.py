@@ -170,17 +170,19 @@ function runAll(){
   ok('★ 没有 contain:layout', css.indexOf('contain:layout') < 0);
 
   /* ============ S5 两列 + scroll ============
-     2026-11-29（用户要求）：改成两列瀑布流（.diag-cols 固定两列栅格），
-     外层 .diag-scroll 只负责滚动。原因见 _test_diag_ui 里的说明。 */
-  ok('★ 两列瀑布流（.diag-cols 固定两列栅格）',
-     /\.diag-cols\{[^}]*grid-template-columns:repeat\(2/.test(css));
+     2026-11-30（第 23 批）：第一行 .diag-top 两列等高栅格，下面 .diag-flow
+     两列 + .diag-stack 纵向紧跟。外层 .diag-scroll 只负责滚动。
+     原因见 _test_diag_ui 里的说明。 */
+  ok('★ 两列布局（.diag-top + .diag-flow 各两列）',
+     /\.diag-top\{[^}]*grid-template-columns:repeat\(2/.test(css) &&
+     /\.diag-flow\{[^}]*grid-template-columns:repeat\(2/.test(css));
   /* 2026-11-23（第 24 批）：改回 auto，由 scrollbar-gutter:stable 预留位置
      （避免了"诊断页永远显示一条空轨道"的观感问题）。 */
   ok('★ 诊断页用 auto + gutter 预留',
      /\.diag-scroll\{[^}]*overflow-y:auto/.test(css) &&
      /\.diag-scroll\{[^}]*scrollbar-gutter:stable/.test(css), 'overflow-y auto + gutter');
-  ok('窄屏有单列降级', /@media \(max-width: 900px\)\{\s*\.diag-scroll\{ grid-template-columns:1fr/.test(cssAll)
-     || /max-width: 900px/.test(cssAll));
+  ok('窄屏有单列降级', /\.diag-top, \.diag-flow\{ grid-template-columns:1fr/.test(cssAll),
+     'max-width:900px 下两列降单列');
 
   /* ============ D2 H5 分组折叠 ============ */
   switchTab('file');

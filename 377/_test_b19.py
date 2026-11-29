@@ -126,12 +126,19 @@ function runAll(){
   ok('★ pageIn 的位移已删除', !/@keyframes pageIn/.test(css));
   ok('★ 无 translateY(4px) 的页面动画',
      !/\.page\{[^}]*translateY/.test(css));
-  /* 2026-11-29（用户要求）：Grid 换**两列瀑布流**。
-     Grid 每行高度由该行最高卡决定，本机卡下面会留一大片空白；
-     多列布局按列平衡高度，卡片紧跟。分栏放在 .diag-cols（外层只负责滚动）。 */
-  ok('★ 诊断页两列瀑布流（.diag-cols 固定两列栅格）',
-     /\.diag-cols\{[^}]*grid-template-columns:repeat\(2/.test(css),
+  /* 2026-11-30（第 23 批）：布局定稿 —— 第一行 .diag-top 两列等高栅格，
+     下面 .diag-flow 两列各自由 .diag-stack 纵向紧跟（消除"行高差留白"）。
+     禁止再用 column-count 做分栏（会向右生成溢出列，卡片被裁"消失"）。 */
+  ok('★ 诊断页第一行两列栅格（.diag-top）',
+     /\.diag-top\{[^}]*grid-template-columns:repeat\(2/.test(css),
      'grid 2 列');
+  ok('★ 诊断页两列栈（.diag-flow 两列 + .diag-stack 纵向紧跟）',
+     /\.diag-flow\{[^}]*grid-template-columns:repeat\(2/.test(css) &&
+     /\.diag-stack\{[^}]*flex-direction:column/.test(css),
+     'flow 2 列 + stack 纵向');
+  ok('★ 诊断滚动容器不用多列布局（column-count:auto 显式清零）',
+     /\.diag-scroll\{[^}]*column-count:auto/.test(css),
+     'column-count:auto');
   // 只查**属性声明**，注释里提到这个词不算（注释是在解释历史）
   ok('★ diag-card 不再用 calc(50% - 6px)',
      !/width\s*:\s*calc\(50% ?- ?6px\)/.test(css));
