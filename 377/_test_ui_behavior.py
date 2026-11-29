@@ -313,7 +313,16 @@ BEHAVIOR = r"""
       ok('需求1 耗时列右边界对齐',
          near(hD.getBoundingClientRect().right, rD.getBoundingClientRect().right),
          hD.getBoundingClientRect().right.toFixed(1)+' vs '+rD.getBoundingClientRect().right.toFixed(1));
-      ok('需求1 指令列左边界对齐', near(L(hC), L(rC)), L(hC).toFixed(1)+' vs '+L(rC).toFixed(1));
+      /* 2026-11-30（用户要求 #8）：表头改成**单行** —— 时间/状态/耗时/指令 排在同一行，
+         表头高度从 34px 降到 25px。代价是"指令"不再与记录第二行的命令起点对齐（结构上不可能同时成立：
+         记录是两行、表头是一行，时间与指令都要 x=54）。这里改为断言新的设计意图：
+         三个字段列仍严格对齐（上面三条），且"指令"标签位于耗时右侧。 */
+      ok('需求1 表头单行（时间/状态/耗时/指令 同一行）',
+         css(document.querySelector('.fb-head .hl'),'flexDirection') === 'row',
+         css(document.querySelector('.fb-head .hl'),'flexDirection'));
+      ok('需求1 指令标签位于耗时右侧（单行表头的取舍）',
+         L(hC) > L(hD) + 20,
+         L(hC).toFixed(1)+' vs '+L(hD).toFixed(1));
       ok('需求1 输出列左边界对齐', near(L(hS), L(rR)), L(hS).toFixed(1)+' vs '+L(rR).toFixed(1));
       ok('需求1 状态列居中于 38px 盒内',
          css(rB,'textAlign') === 'center' && css(rB,'width') === '38px',
@@ -745,11 +754,16 @@ BEHAVIOR = r"""
           if(quickGroups[ieIdx].items[si].cat) ieCats[quickGroups[ieIdx].items[si].cat] = 1;
         }
         var stCmdStr = ieCmds.join(' | ');
-        ok('ST 8 条 st* 命令已并入指令执行（2026-11-28 删除 stping/stip/staccount）',
-           ['stlogall','stsyslog','sttcpdump','stxyon','stxyoff','stvin',
-            'stlogset','stengmode'].every(function(c){
+        /* 2026-11-30：抓全日志 / 抓TCPdump 改成内置 :logall / :tcpdump（要落文件，一条 ini 表达不了）。
+           st* 命令本身仍在 cmds.ini 里，终端照旧可用；卡片入口改为落桌面 logcat 日期目录。
+           所以这里允许这两种形态二选一。 */
+        ok('ST 8 条命令已并入指令执行（日志两条已改为内置 :logall/:tcpdump）',
+           ['stsyslog','stxyon','stxyoff','stvin','stlogset','stengmode'].every(function(c){
               return stCmdStr.indexOf(c) >= 0;
-            }), stCmdStr.slice(-120));
+            }) && (
+              (stCmdStr.indexOf('stlogall') >= 0 && stCmdStr.indexOf('sttcpdump') >= 0)
+              || (stCmdStr.indexOf(':logall') >= 0 && stCmdStr.indexOf(':tcpdump') >= 0)
+            ), stCmdStr.slice(-120));
         ok('ST 开启/关闭坐标成对',
            stCmdStr.indexOf('stxyon') >= 0 && stCmdStr.indexOf('stxyoff') >= 0);
         ok('ST 三类小标题齐全（日志与取证/显示与信息/配置入口）',

@@ -2166,6 +2166,165 @@ namespace AdbLogExport
             Hint("      :selinux on    打开（root → remount → setenforce 1）");
         }
 
+        // ==================== 2026-11-30：把"只回显"的两条改成落文件 ====================
+        //
+        //  :logall   抓当前 logcat 缓冲（-t 2000）→ 桌面\logcat\<日期>\logs\logcat_时间.txt
+        //  :tcpdump  设备侧抓包（默认 200 个）→ 桌面\logcat\<日期>\tcpdump\tcpdump_时间.txt
+        //
+        //  原来这两个是 cmds.ini 里的单行命令（stlogall / sttcpdump），
+        //  输出只打在界面里，关掉就没了 —— 用户要的是"默认落到桌面 logcat 日期文件夹"。
+        //  做成内置 : 命令，是因为要"执行 + 写文件 + 报行数"，一条 ini 表达不了。
+        private static void DoLogAll(string argRaw)
+        {
+            if (!RequireDevice("")) return;
+
+            int lines = 2000;
+            int.TryParse((argRaw ?? "").Trim(), out lines);
+            if (lines <= 0 || lines > 200000) lines = 2000;
+
+            string dst = OutDir("logs");
+            string file = Path.Combine(dst, "logcat_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".txt");
+            Echo("logcat", "-v time -d -t " + lines + "  →  " + file);
+
+            string o = "", e = "";
+            AdbCall(new List<string> { "logcat", "-v", "time", "-d", "-t", lines.ToString() }, out o, out e);
+
+            string txt = o ?? "";
+            if (txt.Trim().Length == 0)
+            {
+                CMD_OK = false;
+                Fail("没抓到内容" + ((e ?? "").Trim().Length > 0 ? "：" + FirstLine(e) : "（设备可能刚重启，缓冲为空）"));
+                return;
+            }
+            if (WriteTextFile(file, txt))
+            {
+                CMD_OK = true;
+                Ok("已保存 " + txt.Split('\n').Length + " 行 → " + file);
+            }
+        }
+
+        private static void DoTcpdump(string argRaw)
+        {
+            if (!RequireDevice("")) return;
+
+            int cnt = 200;
+            int.TryParse((argRaw ?? "").Trim(), out cnt);
+            if (cnt <= 0 || cnt > 5000) cnt = 200;
+
+            string dst = OutDir("tcpdump");
+            string file = Path.Combine(dst, "tcpdump_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".txt");
+            Echo("tcpdump", "-i any -c " + cnt + "  →  " + file);
+            Hint("抓满 " + cnt + " 个包才会结束；设备没流量时会一直等，可随时点停止");
+
+            string o = "", e = "";
+            AdbCall(new List<string> { "shell", "tcpdump -i any -c " + cnt }, out o, out e);
+
+            string txt = o ?? "";
+            if (txt.Trim().Length == 0)
+            {
+                CMD_OK = false;
+                Fail("没抓到包" + ((e ?? "").Trim().Length > 0 ? "：" + FirstLine(e) : ""));
+                Hint("先 :root 提权；仍未抓到就确认设备上有 tcpdump");
+                return;
+            }
+            if (WriteTextFile(file, txt))
+            {
+                CMD_OK = true;
+                Ok("已保存 " + txt.Split('\n').Length + " 行 → " + file);
+            }
+        }
+
+        // 写文本文件；失败统一报错（不吞异常）
+        private static bool WriteTextFile(string file, string text)
+        {
+            try
+            {
+                File.WriteAllText(file, text, new UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                CMD_OK = false;
+                Fail("写文件失败：" + ex.Message);
+                return false;
+            }
+        }
+
+        // ==================== 2026-11-30：PKI 上网环境 与 证书/日志导出 ====================
+        //
+        //  四条 setprop 是同一族：都写 persist.sys.pki_vlan，只是"平台 + 网口"不同。
+        //  合并成一条 :pki <平台>-<网口>，避免四份几乎一样的代码。
+        //  写之前先把旧值读出来（切错了能看出原来是什么），写完回读确认 ——
+        //  setprop 静默失败（属性被 init 保护、SELinux 拦截）在车机上很常见。
+        private static void DoPkiEnv(string argRaw)
+        {
+            if (!RequireDevice("")) return;
+
+            string a = (argRaw == null ? "" : argRaw).Trim().ToLowerInvariant();
+            string val = null, label = null;
+
+            if (a == "qcom-wifi" || a == "qualcomm-wifi" || a == "qcomwifi" || a == "高通wifi")
+            { val = "wlan0";     label = "高通 · Wifi-Pki"; }
+            else if (a == "qcom-tbox" || a == "qualcomm-tbox" || a == "qcomtbox" || a == "高通tbox")
+            { val = "vlan8";     label = "高通 · Tbox-Pki"; }
+            else if (a == "rk-wifi" || a == "3588-wifi" || a == "rk3588-wifi" || a == "3588wifi")
+            { val = "wifi";      label = "3588 · Wifi-Pki"; }
+            else if (a == "rk-tbox" || a == "3588-tbox" || a == "rk3588-tbox" || a == "3588tbox")
+            { val = "tbox0.100"; label = "3588 · Tbox-Pki"; }
+
+            if (val == null)
+            {
+                string cur = (ShellValue("getprop persist.sys.pki_vlan") ?? "").Trim();
+                Info("当前 persist.sys.pki_vlan = " + (cur.Length > 0 ? cur : "(空)"));
+                Hint("用法：:pki qcom-wifi    高通 Wifi  → wlan0");
+                Hint("      :pki qcom-tbox    高通 Tbox  → vlan8");
+                Hint("      :pki rk-wifi      3588 Wifi  → wifi");
+                Hint("      :pki rk-tbox      3588 Tbox  → tbox0.100");
+                return;
+            }
+
+            string old = (ShellValue("getprop persist.sys.pki_vlan") ?? "").Trim();
+            Echo("setprop", "persist.sys.pki_vlan " + val);
+
+            string o = "", e = "";
+            AdbCall(new List<string> { "shell", "setprop persist.sys.pki_vlan " + val }, out o, out e);
+
+            string now = (ShellValue("getprop persist.sys.pki_vlan") ?? "").Trim();
+            if (now == val)
+            {
+                CMD_OK = true;
+                Ok(label + " 已设置：persist.sys.pki_vlan = " + val
+                   + ((old.Length > 0 && old != val) ? "（原值 " + old + "）" : ""));
+                Hint("部分平台开机时才读这个属性，网络没起来就重启一次车机再验证");
+            }
+            else
+            {
+                CMD_OK = false;
+                Fail("设置失败：回读到 " + (now.Length > 0 ? now : "(空)"));
+                if ((e ?? "").Trim().Length > 0) Hint(FirstLine(e));
+                Hint("先 :root 提权再试；仍失败多为 SELinux 拦截该属性");
+            }
+        }
+
+        // :pkipull   导 PKI 日志目录到 桌面\logcat\<日期>\pkilog
+        private static void DoPkiLog()
+        {
+            PullToLogcat("/log/android_log/pkilog/", "pkilog", "PKI 日志");
+        }
+
+        // :pkicert qcom|3588   导 PKI 证书目录
+        private static void DoPkiCert(string argRaw)
+        {
+            string a = (argRaw == null ? "" : argRaw).Trim().ToLowerInvariant();
+            if (a == "rk" || a == "3588" || a == "rk3588" || a == "3588pki")
+            { PullToLogcat("/data/misc/certs", "pkicert-rk3588", "3588 PKI 证书"); return; }
+            if (a == "qcom" || a == "qualcomm" || a == "高通")
+            { PullToLogcat("/mnt/vendor/persist/certs", "pkicert-qcom", "高通 PKI 证书"); return; }
+
+            Hint("用法：:pkicert qcom    高通 → /mnt/vendor/persist/certs");
+            Hint("      :pkicert 3588    3588 → /data/misc/certs");
+        }
+
         // ==================== 2026-11-22（第 12 批需求 3）环境与校验 ====================
         //
         // 用户给的原始命令是：adb shell getprop | findstr domain

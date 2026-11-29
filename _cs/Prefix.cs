@@ -322,6 +322,16 @@ namespace AdbLogExport
             // :audiodumppull          导整个 /data/misc/audio/audioserver
             // :gmqtlog                导高德日志 /data/misc/bllog
             if (n == "audiohal" || n == "audiohalcfg" || n == "xfyunaudio") { DoAudioHalCfg(arg); return; }
+            // :pki <平台>-<网口>   PKI 上网环境（写 persist.sys.pki_vlan）
+            // :pkipull             导 /log/android_log/pkilog
+            // :pkicert qcom|3588   导 PKI 证书目录
+            // :logall [行数]   抓 logcat 缓冲并落桌面\logcat\<日期>\logs
+            // :tcpdump [包数]  设备侧抓包并落桌面\logcat\<日期>\tcpdump
+            if (n == "logall") { DoLogAll(arg); return; }
+            if (n == "tcpdump") { DoTcpdump(arg); return; }
+            if (n == "pki" || n == "pkienv") { DoPkiEnv(arg); return; }
+            if (n == "pkipull" || n == "pkilog") { DoPkiLog(); return; }
+            if (n == "pkicert" || n == "pkicerts") { DoPkiCert(arg); return; }
             if (n == "selinux" || n == "se" || n == "selinuxset") { DoSelinuxCmd(arg); return; }
             if (n == "md5so" || n == "md5find" || n == "sofind") { DoMd5So(); return; }
             if (n == "md5pull" || n == "md5export") { DoMd5Pull(); return; }

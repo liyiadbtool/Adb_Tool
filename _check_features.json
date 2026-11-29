@@ -587,7 +587,7 @@
     },
     {
       "id": "quick.syntest",
-      "desc": "SynTestUtil 复用：原「测试工具箱」11 卡并入「指令执行」并按三类分组；命令全在 cmds.ini",
+      "desc": "SynTestUtil 复用：原「测试工具箱」11 卡并入「指令执行」并按三类分组；命令仍全部定义在 cmds.ini。2026-11-30：抓全日志 / 抓TCPdump 改为内置 :logall / :tcpdump（落桌面 logcat 日期目录），卡片不再直接引用 st* 命令，st* 终端仍可用",
       "anchors": [
         {
           "file": "adb_log_gui/webview2/ui.html",
@@ -596,8 +596,9 @@
             "cat:'日志与取证'",
             "cat:'显示与信息'",
             "cat:'配置入口'",
-            "cmd:'stlogall'",
-            "cmd:'stweakoff'"
+            "cmd:'stweakoff'",
+            "cmd:':logall'",
+            "cmd:':tcpdump'"
           ]
         },
         {
