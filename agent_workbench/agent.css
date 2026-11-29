@@ -135,6 +135,8 @@
 }
 .aw-step:hover{ border-color:var(--border-strong); }
 .aw-step.sel{ border-color:var(--accent); }
+/* 失败步骤：整卡标红（阶段二要求 ok:false 一眼可见） */
+.aw-step[data-st="fail"]{ border-color:var(--err); background:var(--err-soft); }
 
 .aw-step-head{
   display:flex; align-items:center; gap:var(--space-2);
@@ -190,10 +192,24 @@
 /* ---------- 输入区 ---------- */
 .aw-composer{
   flex:0 0 auto;
-  display:flex; align-items:flex-end; gap:var(--space-2);
+  display:flex; flex-direction:column; gap:var(--space-2);
   padding:var(--space-3) var(--space-4);
   border-top:1px solid var(--border);
   background:var(--surface);
+}
+/* op 选择条：复用主界面 .h5-seg，这里只负责布局 */
+.aw-opbar{
+  display:flex; align-items:center; gap:var(--space-2);
+  min-width:0;
+}
+.aw-ops{ flex:0 0 auto; }
+.aw-ops button{ min-width:0; font-family:var(--font-mono); }
+.aw-bridge{
+  margin-left:auto; flex:0 0 auto;
+  font-family:var(--font-mono);
+}
+.aw-composer-row{
+  display:flex; align-items:flex-end; gap:var(--space-2);
 }
 .aw-input{
   flex:1 1 auto; min-width:0;

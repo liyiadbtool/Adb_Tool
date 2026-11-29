@@ -50,3 +50,17 @@ desktop.ini
 # 2026-11-26：内置 headless 浏览器（约 120MB，用 tools/get-headless.ps1 获取）
 tools/chrome-headless-shell/
 tools/browser-shim/
+
+# ---- Agent 工作台（2026-11-29）----
+# 源码真源在 agent_workbench/；webview2\ 下这几份是**开发期副本**
+# （为了让直接打开 ui.html 时 iframe 的 src="agent.html" 能找到），
+# 打包时由 build_gui.bat 从 agent_workbench\ 复制到 dist\internal\。
+# 进版本库只会污染主应用源码树，所以忽略。
+adb_log_gui/webview2/agent.html
+adb_log_gui/webview2/agent.css
+adb_log_gui/webview2/agent.js
+adb_log_gui/webview2/agent-bridge.js
+adb_log_gui/webview2/agent_host.js
+adb_log_gui/webview2/tokens.css
+adb_log_gui/webview2/components.css
+adb_log_gui/webview2/verify.html

@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<!-- 通信桥端到端测试的 iframe 侧：真实加载 agent-bridge.js，
+     通过 postMessage 让父页模拟 C#，只回报"断言结果"，不自己判卷。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>bridge iframe side</title>
+<script src="../agent-bridge.js"></script>
+</head>
+<body>
+<pre id="out">iframe ready</pre>
+<script>
+(function () {
+  'use strict';
+  var B = window.AgentBridge;
+  var parentWin = window.parent;
+  var results = [];
+
+  function say(s) {
+    document.getElementById('out').textContent += '\n' + s;
+  }
+  function report(name, ok, detail) {
+    results.push({ name: name, pass: !!ok, detail: String(detail || '') });
+    parentWin.postMessage({ __bridgeTest: 1, type: 'case',
+      name: name, pass: !!ok, detail: String(detail || '') }, '*');
+  }
+  function config(mode, extra) {
+    var m = { __bridgeTest: 1, type: 'config', mode: mode };
+    for (var k in (extra || {})) m[k] = extra[k];
+    parentWin.postMessage(m, '*');
+  }
+  function wait(ms) {
+    return new Promise(function (r) { setTimeout(r, ms); });
+  }
+  function notation(p, want) {
+    return p.then(function (v) { return { ok: true, v: v }; },
+                  function (e) { return { ok: false, e: e }; })
+            .then(function (x) {
+              if (want === 'ok' && x.ok) return x;
+              if (want === 'err' && !x.ok) return x;
+              throw new Error('期望 ' + want + '，实际 ' + (x.ok ? 'ok' : 'err:' + x.e.code));
+            });
+  }
+
+  async function run() {
+    say('start, embedded=' + B.isEmbedded());
+
+    /* 1) 乱序：父页故意先回第二个 */
+    config('order');
+    await wait(30);
+    var p1 = B.request('adb.shell', { cmd: 'FIRST' });
+    var id1 = B.stats().sent; // 仅用于日志
+    var p2 = B.request('adb.shell', { cmd: 'SECOND' });
+    var a = await p1, b = await p2;
+    report('乱序 r2→r1 不错位',
+      a.data === 'host:FIRST' && b.data === 'host:SECOND',
+      'r1=' + a.data + ', r2=' + b.data + ' (sent=' + B.stats().sent + ', id1=' + id1 + ')');
+
+    /* 2) 并发 5 个，父页按不同延迟乱序回 */
+    config('concurrent');
+    await wait(30);
+    var ps = [], ids = [];
+    for (var i = 1; i <= 5; i++) {
+      ps.push(B.request('logcat.tail', { n: i }));
+      ids.push(i);
+    }
+    var out = await Promise.all(ps);
+    var good = out.every(function (v, k) { return v.data === 'n=' + (k + 1) + ' lines'; });
+    report('并发 5 个全部归位', good, out.map(function (v) { return v.data; }).join(' | '));
+
+    /* 3) 超时：父页 drop，700ms 后补发迟到包 */
+    config('drop', { lateAfter: 700 });
+    await wait(30);
+    var tp = B.request('adb.shell', { cmd: 'NEVER' }, { timeoutMs: 400 });
+    var tr = await notation(tp, 'err');
+    await wait(450);   // 等迟到包到达
+    var s = B.stats();
+    report('超时不卡死 + 迟到包归孤儿',
+      tr.e.code === 'timeout' && s.orphan >= 1 && s.pending === 0,
+      'code=' + tr.e.code + ', orphan=' + s.orphan + ', pending=' + s.pending);
+
+    /* 4) 异常：C# 返回 ok:false */
+    config('fail');
+    await wait(30);
+    var ep = B.request('fs.read', { path: '/sdcard/adb_tool/secret.txt' });
+    var er = await notation(ep, 'err');
+    report('ok:false 保留 err',
+      er.e.code === 'remote' && /HOST_DENIED/.test(er.e.err),
+      'code=' + er.e.code + ', err=' + er.e.err);
+
+    /* 5) 白名单：非法 path 不应发出请求 */
+    var sentBefore = B.stats().sent;
+    var wp = B.request('fs.read', { path: '../../etc/passwd' });
+    var wr = await notation(wp, 'err');
+    report('fs.read 白名单发送前拒绝',
+      wr.e.code === 'invalid_arg' && B.stats().sent === sentBefore,
+      'code=' + wr.e.code + ', sent ' + sentBefore + '→' + B.stats().sent);
+
+    /* 6) 重复回包：父页对同一 id 回两次 */
+    config('duplicate');
+    await wait(30);
+    var dp = B.request('adb.shell', { cmd: 'ONCE' });
+    var dv = await dp;
+    await wait(80);
+    report('重复回包只结算一次',
+      dv.data === 'host:ONCE' && B.stats().duplicate >= 1,
+      'data=' + dv.data + ', duplicate=' + B.stats().duplicate);
+
+    parentWin.postMessage({ __bridgeTest: 1, type: 'done',
+      total: results.length, pass: results.filter(function (r) { return r.pass; }).length }, '*');
+    say('done ' + results.filter(function (r) { return r.pass; }).length + '/' + results.length);
+  }
+
+  window.addEventListener('message', function (e) {
+    var m = e && e.data;
+    if (!m || m.__bridgeTest !== 1 || m.type !== 'run') return;
+    run().catch(function (err) {
+      report('运行异常', false, err && err.message);
+      parentWin.postMessage({ __bridgeTest: 1, type: 'done', total: results.length,
+        pass: results.filter(function (r) { return r.pass; }).length }, '*');
+    });
+  });
+
+  parentWin.postMessage({ __bridgeTest: 1, type: 'ready' }, '*');
+})();
+</script>
+</body>
+</html>

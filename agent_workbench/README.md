@@ -16,9 +16,12 @@ Adb_Tool/
     ├── agent.html
     ├── agent.css
     ├── agent.js
+    ├── agent-bridge.js       ← 阶段二：iframe 侧通信桥（配对/超时/容错）
+    ├── agent_host.js         ← 阶段三：父页宿主桥（转发/推主题/桩兜底）
     ├── gen/
     │   ├── tokens.css        ← 自动生成，勿手改
     │   └── components.css    ← 自动生成，勿手改
+    ├── tests/                ← 协议内核 / 浏览器 E2E / UI 冒烟 / 嵌入态验收
     └── README.md             ← 本文件
 ```
 
@@ -57,49 +60,52 @@ python tools/extract_tokens.py --check  # 只校验是否同步
 
 ---
 
-## 当前状态：阶段一（假数据）
+## 当前状态：阶段二完成（通信桥）
+
+阶段一保留的三栏布局与 4 个视觉样例任务仍可直接打开查看；
+**新发任务一律走真实通信桥**。
 
 已完成：
-- 三栏布局（任务列表 / 执行时间线 / 步骤详情）
-- 四种状态：空任务、单步、多步（进行中）、失败
-- 步骤可展开收起、点选看详情
-- 主题同步接收（父页 postMessage 推 HEX 强调色 / 主题 / 字号）
+- 三栏布局（任务列表 / 执行时间线 / 步骤详情）、步骤折叠、主题接收
+- `agent-bridge.js`：id 配对、默认 30s 超时、乱序/并发、孤儿/重复回包识别
+- 三个 op：`adb.shell {cmd}` / `fs.read {path}` / `logcat.tail {n}`
+- `fs.read` 路径白名单（发送前拒绝，C# 侧仍需再校验一次）
+- 失败步骤整卡标红，详情面板显示 `err`；桥状态显示待回包数
 
-**独立打开即可看**（不需要主应用）：
+**独立打开即可看**（不需要主应用）：双击 `agent.html`。
+此时桥启用本地桩（走真实 `postMessage` 回路），可用
+`AgentBridge.stub.configure({mode:'fail'|'drop'|'duplicate'})` 演示容错。
+嵌入 iframe 时桩自动关闭，只认父页回包。
 
-```
-双击 agent.html  →  或 Edge 打开
+一键验收：
+
+```bash
+python agent_workbench/tests/run_tests.py
 ```
 
-验证结果（Edge 实测）：
-
-```
-三栏 grid       220px / 856px / 300px
-tokens.css 加载  --bg=#000000  --space-3=12px
-components 加载  .btn 规则存在
-任务 / 步骤     4 个任务，多步任务 4 步
-详情面板        4 条键值
-主题推送        accent=#B28F98  theme=light  fsize=l  ✓
-```
+实测结果：协议内核 11/11、浏览器四段协议 6/6、UI 冒烟 4/4、样式漂移检查 PASS。
+浏览器测试用真实 iframe + `postMessage`，`bridge-browser.html` 会打印
+四段协议中 `agentreq` / `agentres` 的实际 JSON。
 
 ---
 
-## 阶段二待做
+## 阶段三已完成（嵌入主应用）
 
-1. `agent-bridge.js`：请求/响应配对（id 映射、超时、乱序、并发）
-2. 接真实 `op`：先只开三个 —— `adb.shell`、`fs.read`、`logcat.tail`
-3. 用桩数据测：永不回包（超时）、先回 r2 再回 r1（乱序）、同时 5 个（并发）
+`ui.html` 只做增量：新增页签、iframe 容器块、三处 `pushThemeToAgent()`；
+旧 `<script src="agent.js">` 换成 `<script src="agent_host.js">`。
+`switchTab` 未改，页签激活态由宿主桥的 MutationObserver 同步。
 
----
+`build_gui.bat` 从 `agent_workbench/`（不是 `webview2/`）复制 7 个文件：
+`agent.html` / `agent.css` / `agent.js` / `agent-bridge.js` / `agent_host.js`
+以及 `gen/tokens.css` / `gen/components.css`，并建立 `internal\gen\` 目录。
+源码目录 `adb_log_gui/webview2/` 里遗留的旧 agent 文件不再参与打包。
 
-## 阶段三待做（嵌入主应用）
+**验收**：`python agent_workbench/tests/phase3_verify.py`（6/6）。
+它组装与 dist 等价的临时目录，用真实 iframe 验证页签、请求往返与主题联动。
 
-改 4 处，**都在 ui.html 里，且都是增量**：
-
-1. `.tabs` 末尾加 `<button class="tab" data-tab="agent">Agent</button>`
-2. `</main>` 前加 `<div class="page" id="page-agent"><iframe src="agent.html">…</iframe></div>`
-3. `applyAccent` / `setThemeByName` / `applySize` 末尾各加一次 `pushThemeToAgent()`
-4. `build_gui.bat` 加 5 行 `copy`（4 个文件 + README 不需要）
+**当前 C# 还没有 `case "agentreq"`**：宿主桥转发后 60ms 无真实回包时，
+由本地桩返回三个 op 的示意数据（界面能跑通，但不是真实 adb 执行）。
+真实回包先到会自动取消桩；C# 接上后删除桩分支即可。
 
 ---
 
@@ -123,3 +129,25 @@ iframe 里拿不到。这一点无法绕过。
 
 **为什么 accent 要传 HEX 而不是名字**：iframe 里没有 `[data-accent="blue"]`
 这类规则，传 `'blue'` 是无效 CSS 值。父页算好 HEX 再推，agent 侧直接 `setProperty`。
+
+### 桥的调用方式与错误码
+
+```js
+AgentBridge.request('adb.shell', { cmd: 'getprop ro.product.model' })
+  .then(res => { /* res.id / res.op / res.data / res.ms */ })
+  .catch(err => { /* err.code / err.id / err.op / err.err */ });
+```
+
+| `err.code` | 含义 |
+|---|---|
+| `timeout` | 超过 30s（或单例指定的 `timeoutMs`）没有回包 |
+| `remote` | C# 回包 `ok:false`，原文在 `err.err` |
+| `invalid_arg` | 参数非法 / `fs.read` 路径不在白名单 |
+| `unsupported_op` | 不在三个 op 白名单内 |
+| `post_failed` | 无法向父页投递消息 |
+
+桥只暴露 `request / on / off / stats / configure / postReady / handleResponse`。
+主题的 `type:'theme'` 与 `type:'res'` 由桥统一接收并分发事件，页面不再自己监听 `message`。
+
+**安全边界**：前端白名单只用于"早失败"。真正的目录限制必须在 C# 侧
+处理 `kind:'agentreq'` 时再校验一次；阶段三接宿主时不要漏掉。

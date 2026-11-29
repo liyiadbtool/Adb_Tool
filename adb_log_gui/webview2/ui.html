@@ -6004,9 +6004,17 @@ body[data-navlabels="0"] .filenav-item.active::after{
          车机信息、连通性、资源占用。用户要求"一键单独复制某一项"。 -->
     <button class="tab" data-tab="diag" onclick="switchTab('diag')">
       <svg viewBox="0 0 24 24"><path d="M3 12h3.6l2.2-5.4 3.6 11 2.4-6.6 1.8 3.2H21"/></svg><span>诊断</span></button>
+    <!-- 2026-11-26 Agent 工作台：唯一新增页签。switchTab 不改，激活态由 agent.js 观察器同步。 -->
+    <button class="tab" data-tab="agent" onclick="switchTab('agent')">
+      <svg viewBox="0 0 24 24"><rect x="3.2" y="4.4" width="17.6" height="15.2" rx="3"/><path d="M3.2 9h17.6M8 9v10.6"/><path d="M11.4 13.2h5.2M11.4 16.2h3.4"/></svg><span>Agent 工作台</span></button>
   </div>
 
   <div class="main">
+    <!-- 2026-11-26 Agent 工作台：iframe 容器 + 父页桥（同一份 agent.js 在父子两个上下文各加载一次）。 -->
+    <div class="page" id="page-agent">
+      <iframe id="agent-frame" src="agent.html" title="Agent 工作台" style="flex:1;width:100%;border:0"></iframe>
+    </div>
+    <script src="agent_host.js"></script>
     <div class="page" id="page-cmd">
       <div class="runbar" id="runbar"><i></i></div>
       <!-- 需求1：多个输入框槽位（每个 = 输出区 + 输入行），由 buildSlots() 动态生成 -->
@@ -11708,6 +11716,7 @@ function applyTheme(name){
   if (THEME_ORDER.indexOf(name) < 0) name = 'dark';
   var r = document.documentElement;
   r.dataset.theme = name;
+  try{ pushThemeToAgent(); }catch(e){}
   // 2026-11-15：顶栏的主题按钮已收进设置抽屉，这里不再改按钮图标；
   // 设置面板的分段控件由 syncThemeSeg() 同步选中态。
 }
@@ -11982,6 +11991,7 @@ function applyAccent(name){
     else dots[i].classList.remove('sel');
   }
   try { syncAccentSliderTo(name); } catch(e){}
+  try{ pushThemeToAgent(); }catch(e){}
 }
 function setAccent(name){
   applyAccent(name);
@@ -21621,6 +21631,7 @@ document.addEventListener('DOMContentLoaded', function (){
     var changed = ((typeof _prefs === 'object' && _prefs) ? _prefs.size : undefined) !== id;
     if (typeof _prefs === 'object' && _prefs) _prefs.size = id;
     document.documentElement.setAttribute('data-fsize', id);
+    try{ pushThemeToAgent(); }catch(e){}
     if (changed || !silent){
       try { post('uizoom', String(SIZES[id].z)); } catch (e) {}
     }

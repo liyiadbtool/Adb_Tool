@@ -1,19 +1,13 @@
 /* ============================================================================
-   Agent 工作台 · 骨架逻辑（阶段一：全假数据）
+   Agent 工作台 · 页面逻辑（阶段二：经通信桥调用真实 op）
 
-   【本阶段只验证三件事】
-     1. 界面结构与主界面视觉一致
-     2. 四种状态都画得出来（空 / 单步 / 多步 / 失败）
-     3. 父页推主题过来时，颜色能立刻跟着变
+   【阶段一留下的 4 个假任务仍是视觉样例】
+     新发送的任务一律走 agent-bridge.js：
+       agent → 父页 → C# → 父页 → agent
+     iframe 里没有 chrome.webview，所以本页从不直接碰宿主对象。
 
-   【不做什么】
-     · 不发真实请求（阶段二才接）
-     · 不依赖 adb（iframe 里没有 chrome.webview，必须父页转发）
-
-   通信协议（阶段二启用，这里只留接收端）
-     agent ← 父页  { __agent:1, type:'theme', theme, accent, accentSoft, onAccent, fsize }
-     agent  → 父页  { __agent:1, type:'req', id, op, args }
-     agent ← 父页  { __agent:1, type:'res', id, ok, data, err }
+   【桥负责】请求 id 配对、30s 超时、乱序/并发、ok:false 异常
+   【本页负责】把 op 参数收集好、把回包画到步骤卡上
    ============================================================================ */
 
 (function () {
@@ -81,6 +75,14 @@
 
   var cur = null;     // 当前任务
   var curStep = -1;   // 当前步骤
+  var curOp = 'adb.shell';
+
+  /* 三个 op 的输入提示 —— 只提示，真正校验在 agent-bridge.js 里 */
+  var OP_HINT = {
+    'adb.shell': '输入 adb 命令，如 getprop ro.product.model',
+    'fs.read': '输入白名单内路径，如 /sdcard/adb_tool/log.txt',
+    'logcat.tail': '输入行数 1..1000，留空默认 100'
+  };
 
   /* ------------------------------------------------------------------
      渲染
@@ -134,7 +136,8 @@
                 '<div class="aw-step-head">' +
                   '<span class="aw-dot"></span>' +
                   '<span class="aw-step-name">' + (i + 1) + '. ' + esc(s.name) + '</span>' +
-                  '<span class="aw-step-tool">' + esc(s.tool) + '</span>' +
+                  '<span class="aw-step-tool">' + esc(s.tool) +
+                    (s.ms ? ' · ' + esc(s.ms + 'ms') : '') + '</span>' +
                 '</div>' +
                 '<div class="aw-step-body">' +
                   '<pre class="aw-out' + (s.st === 'fail' ? ' fail' : '') + '">' +
@@ -158,7 +161,10 @@
       kv('名称', s.name) +
       kv('工具', s.tool) +
       kv('状态', s.st) +
+      (s.id ? kv('请求ID', s.id) : '') +
+      (s.ms ? kv('耗时', s.ms + 'ms') : '') +
       kv('参数', s.args) +
+      (s.err ? kv('错误', s.err) : '') +
       '<div class="aw-detail-h" style="margin-top:var(--space-3)">输出</div>' +
       '<pre class="aw-out' + (s.st === 'fail' ? ' fail' : '') + '">' +
         esc(s.out || '（无）') + '</pre>';
@@ -196,6 +202,18 @@
       renderAll();
     });
 
+    // op 选择：阶段二只放行三个，其余由桥拒绝
+    document.getElementById('aw-ops').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-op]');
+      if (!b) return;
+      curOp = b.getAttribute('data-op');
+      var all = this.querySelectorAll('button[data-op]');
+      for (var i = 0; i < all.length; i++)
+        all[i].classList.toggle('on', all[i] === b);
+      var input = document.getElementById('aw-input');
+      input.placeholder = OP_HINT[curOp] || '';
+    });
+
     // 输入框自动增高（最多 120px）
     var input = document.getElementById('aw-input');
     input.addEventListener('input', function () {
@@ -221,24 +239,68 @@
     });
   }
 
+  /* 任务状态由步骤推导：有 run 就 run，其次 fail，全完成才 done */
+  function refreshTaskState(t) {
+    var hasRun = false, hasFail = false;
+    for (var i = 0; i < t.steps.length; i++) {
+      if (t.steps[i].st === 'run') hasRun = true;
+      if (t.steps[i].st === 'fail') hasFail = true;
+    }
+    t.state = hasRun ? 'run' : (hasFail ? 'fail' : 'done');
+    t.time = t.state === 'run' ? '进行中' : t.time;
+  }
+
+  function fmtData(d) {
+    if (d === null || d === undefined) return '（回包无 data）';
+    return typeof d === 'string' ? d : JSON.stringify(d, null, 2);
+  }
+
   function send() {
     var input = document.getElementById('aw-input');
     var txt = input.value.trim();
-    if (!txt) return;
-    /* 阶段一：把发出去的文字变成一条"占位步骤"，让交互闭环可看。
-       阶段二这里换成 post({type:'req', op:'agent.run', args:{text:txt}})。 */
+    if (!txt && curOp !== 'logcat.tail') return;
+
+    var args;
+    if (curOp === 'adb.shell') args = { cmd: txt };
+    else if (curOp === 'fs.read') args = { path: txt };
+    else args = { n: txt === '' ? 100 : txt };
+
     if (!cur) {
-      cur = { id: 'new-ad', name: txt.slice(0, 20), state: 'idle', time: '—', steps: [] };
+      cur = { id: 'new-ad', name: (txt || curOp).slice(0, 20), state: 'run',
+              time: '进行中', steps: [] };
       TASKS.unshift(cur);
     }
-    cur.steps.push({
-      name: '用户输入', tool: 'user', st: 'done',
-      args: txt, out: '（阶段一：这里是假回显；阶段二会接真实执行）'
-    });
+
+    var step = {
+      name: curOp + ' · ' + (txt || '默认 100 行'),
+      tool: curOp, st: 'run',
+      args: JSON.stringify(args),
+      out: '请求已发出，等待回包…',
+      id: '', ms: 0, err: ''
+    };
+    cur.steps.push(step);
     curStep = cur.steps.length - 1;
+    cur.state = 'run'; cur.time = '进行中';
     input.value = '';
     input.style.height = 'auto';
     renderAll();
+
+    /* 唯一出口：桥。超时/乱序/并发/ok:false 全部由桥归一成 resolve/reject。 */
+    window.AgentBridge.request(curOp, args).then(function (res) {
+      step.id = res.id;
+      step.ms = res.ms;
+      step.st = 'done';
+      step.out = fmtData(res.data);
+      refreshTaskState(cur);
+      renderAll();
+    }).catch(function (err) {
+      step.id = err.id || step.id;
+      step.st = 'fail';
+      step.err = err.message;                       // 明确展示 err
+      step.out = (err.code === 'timeout' ? '请求超时：' : '执行失败：') + err.message;
+      cur.state = 'fail'; cur.time = '失败';
+      renderAll();
+    });
   }
 
   /* ------------------------------------------------------------------
@@ -254,20 +316,24 @@
     if (m.onAccent) root.style.setProperty('--on-accent', m.onAccent);
   }
 
-  window.addEventListener('message', function (e) {
-    var m = e.data;
-    if (!m || m.__agent !== 1) return;      // 只认带命名空间标记的消息
-    if (m.type === 'theme') applyTheme(m);
-    // 阶段二：if (m.type === 'res') onAgentRes(m);
-  });
+  /* 消息入口统一在 agent-bridge.js：它校验 __agent 与消息来源，
+     这里只订阅拆好的事件，避免两处各自监听 message 造成重复处理。 */
+  window.AgentBridge.on('theme', applyTheme);
+
+  function renderBridgeState(s) {
+    var el = document.getElementById('aw-bridge');
+    if (!el) return;
+    el.textContent = '桥 · ' + (s.pending ? s.pending + ' 待回包' : '待命');
+    el.setAttribute('data-state', s.pending ? 'run' : 'idle');
+    el.title = '已发 ' + s.sent + ' / 成功 ' + s.ok + ' / 失败 ' + s.fail +
+               ' / 超时 ' + s.timeout + ' / 孤儿 ' + s.orphan;
+  }
+  window.AgentBridge.on('state', renderBridgeState);
+  renderBridgeState(window.AgentBridge.stats());
 
   /* 告诉父页"我准备好了"，父页收到后立刻推一次主题 */
   function announceReady() {
-    try {
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage({ __agent: 1, type: 'ready' }, '*');
-      }
-    } catch (err) { /* 独立打开时没有父页，忽略 */ }
+    window.AgentBridge.postReady();
   }
 
   /* ------------------------------------------------------------------

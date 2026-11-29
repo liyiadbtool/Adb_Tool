@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- ==========================================================================
-     Agent 工作台 · 骨架（阶段一：假数据，不接后端）
+     Agent 工作台（阶段二：通信桥 + 三个真实 op）
 
      目录隔离
      ---------
@@ -52,11 +52,22 @@
     <!-- 执行步骤（多步骤 + 工具调用） -->
     <div class="aw-timeline" id="aw-timeline"><!-- JS 填充 --></div>
 
-    <!-- 输入区 -->
+    <!-- 输入区（阶段二：选择 op → 参数 → 经桥发给父页/C#） -->
     <footer class="aw-composer">
-      <textarea class="aw-input" id="aw-input" rows="1"
-                placeholder="描述任务，Enter 发送，Shift+Enter 换行"></textarea>
-      <button class="btn primary aw-send" id="aw-send" title="发送">发送</button>
+      <div class="aw-opbar">
+        <div class="h5-seg aw-ops" id="aw-ops">
+          <button type="button" class="on" data-op="adb.shell">adb.shell</button>
+          <button type="button" data-op="fs.read">fs.read</button>
+          <button type="button" data-op="logcat.tail">logcat.tail</button>
+        </div>
+        <span class="aw-state aw-bridge" id="aw-bridge" data-state="idle"
+              title="通信桥待命">桥 · 待命</span>
+      </div>
+      <div class="aw-composer-row">
+        <textarea class="aw-input" id="aw-input" rows="1"
+                  placeholder="输入 adb 命令，Enter 发送，Shift+Enter 换行"></textarea>
+        <button class="btn primary aw-send" id="aw-send" title="发送">发送</button>
+      </div>
     </footer>
 
   </main>
@@ -68,6 +79,7 @@
 
 </div>
 
+<script src="agent-bridge.js"></script>
 <script src="agent.js"></script>
 </body>
 </html>

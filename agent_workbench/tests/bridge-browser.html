@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<!-- ============================================================================
+     通信桥端到端测试 · 父页
+
+     这一页代替主应用父页 + C#：
+       iframe(agent-bridge.js) 发出 req → 本页记录 agentreq
+       本页合成 agentres → 转成 res 回给 iframe
+     用的是真实 postMessage 与真实 iframe 边界，不是直接调函数。
+
+     Edge/Chrome 无头验证：
+       msedge --headless=new --dump-dom bridge-browser.html
+     读 <div id="verdict" data-verdict="PASS" data-pass="6" data-total="6">
+     ============================================================================ -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>通信桥端到端自检</title>
+<link rel="stylesheet" href="../gen/tokens.css">
+<style>
+  body{flex-direction:column;gap:var(--space-3);padding:var(--space-4);
+       font-family:var(--font-ui);color:var(--text);background:var(--bg);}
+  h1{font-size:16px;margin:0;}
+  .hint{font-size:12px;color:var(--text-dim);}
+  #log{flex:0 0 auto;max-height:260px;overflow:auto;margin:0;padding:var(--space-2);
+       border:1px solid var(--border);border-radius:var(--r-3);
+       background:var(--surface);color:var(--text-dim);
+       font-family:var(--font-mono);font-size:11px;line-height:1.5;}
+  #cases{display:grid;gap:var(--space-1);font-size:12px;font-family:var(--font-mono);}
+  .case{padding:var(--space-1) var(--space-2);border:1px solid var(--border);
+        border-radius:var(--r-2);background:var(--surface);}
+  .case[data-pass="1"]{color:var(--accent);border-color:var(--accent);}
+  .case[data-pass="0"]{color:var(--err);border-color:var(--err);background:var(--err-soft);}
+  #verdict{font-size:14px;font-weight:700;font-family:var(--font-mono);}
+  #verdict[data-verdict="PASS"]{color:var(--accent);}
+  #verdict[data-verdict="FAIL"]{color:var(--err);}
+  #fr{width:0;height:0;border:0;position:absolute;}
+</style>
+</head>
+<body>
+
+<h1>通信桥 · 四段协议端到端自检</h1>
+<div class="hint">iframe → 父页 → 模拟 C# → 父页 → iframe；覆盖超时 / 乱序 / 并发 / 异常 / 白名单 / 重复回包</div>
+<div id="verdict" data-verdict="RUNNING" data-pass="0" data-total="0">运行中…</div>
+<div id="cases"></div>
+<pre id="log"></pre>
+<iframe id="fr" src="bridge-iframe.html" title="bridge test iframe"></iframe>
+
+<script>
+(function () {
+  'use strict';
+  var fr = document.getElementById('fr');
+  var logEl = document.getElementById('log');
+  var verdict = document.getElementById('verdict');
+  var casesBox = document.getElementById('cases');
+  var cfg = { mode: 'normal', lateAfter: 0 };
+  var reqN = 0;
+  var results = {};
+
+  function log(s) { logEl.textContent += s + '\n'; }
+
+  function makeRes(req) {
+    if (cfg.mode === 'fail')
+      return { ok: false, err: 'HOST_DENIED: ' + req.op, data: null };
+    var data;
+    if (req.op === 'adb.shell') data = 'host:' + req.args.cmd;
+    else if (req.op === 'fs.read') data = 'FILE:' + req.args.path;
+    else data = 'n=' + req.args.n + ' lines';
+    return { ok: true, data: data };
+  }
+
+  function delayFor() {
+    reqN++;
+    if (cfg.mode === 'order') return reqN === 1 ? 160 : 20;   // r2 先到
+    if (cfg.mode === 'concurrent') return [220, 60, 180, 20, 120][(reqN - 1) % 5];
+    return 30;
+  }
+
+  function addCase(name, pass, detail) {
+    results[name] = !!pass;
+    var d = document.createElement('div');
+    d.className = 'case';
+    d.setAttribute('data-case', name);
+    d.setAttribute('data-pass', pass ? '1' : '0');
+    d.textContent = (pass ? 'PASS  ' : 'FAIL  ') + name + '  ·  ' + detail;
+    casesBox.appendChild(d);
+  }
+
+  function finish(total, pass) {
+    verdict.setAttribute('data-verdict', pass === total && total > 0 ? 'PASS' : 'FAIL');
+    verdict.setAttribute('data-pass', String(pass));
+    verdict.setAttribute('data-total', String(total));
+    verdict.textContent = '结果 ' + pass + '/' + total +
+      (pass === total && total > 0 ? ' · 全部通过' : ' · 存在失败项');
+  }
+
+  window.addEventListener('message', function (e) {
+    var m = e && e.data;
+    if (!m) return;
+    var fromIframe = (e.source === fr.contentWindow);
+
+    /* ---- iframe 侧的测试事件 ---- */
+    if (m.__bridgeTest === 1 && fromIframe) {
+      if (m.type === 'ready') {
+        log('iframe ready → 下发 run');
+        fr.contentWindow.postMessage({ __bridgeTest: 1, type: 'run' }, '*');
+      } else if (m.type === 'config') {
+        cfg = { mode: m.mode, lateAfter: m.lateAfter || 0 };
+        reqN = 0;
+        log('config: ' + cfg.mode);
+      } else if (m.type === 'case') {
+        addCase(m.name, m.pass, m.detail);
+      } else if (m.type === 'done') {
+        finish(m.total, m.pass);
+      }
+      return;
+    }
+
+    /* ---- 真正的四段协议 ---- */
+    if (m.__agent !== 1 || m.type !== 'req' || !fromIframe) return;
+
+    log('① agent req     ' + JSON.stringify(m));
+    log('② → C#          ' + JSON.stringify({ kind: 'agentreq', id: m.id, op: m.op, args: m.args }));
+
+    var makeAndSend = function () {
+      var r = makeRes(m);
+      var hostRes = { kind: 'agentres', id: m.id, ok: r.ok, data: r.data, err: r.err };
+      log('③ C# res        ' + JSON.stringify(hostRes));
+      var toAgent = { __agent: 1, type: 'res', id: m.id, ok: r.ok, data: r.data, err: r.err };
+      log('④ → agent       ' + JSON.stringify(toAgent));
+      fr.contentWindow.postMessage(toAgent, '*');
+    };
+
+    if (cfg.mode === 'drop') {
+      log('③ C# 无回包（超时用例）');
+      if (cfg.lateAfter > 0) setTimeout(makeAndSend, cfg.lateAfter);
+      return;
+    }
+    var d = delayFor();
+    setTimeout(makeAndSend, d);
+    if (cfg.mode === 'duplicate') setTimeout(makeAndSend, d + 5);
+  });
+
+  // 兜底：virtual-time 跑完后还没 done，就判失败而不是一直 RUNNING
+  setTimeout(function () {
+    if (verdict.getAttribute('data-verdict') === 'RUNNING') finish(0, 0);
+  }, 12000);
+})();
+</script>
+</body>
+</html>

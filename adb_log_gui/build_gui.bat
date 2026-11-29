@@ -198,6 +198,15 @@ copy /y "%~dp0WebView2Loader.dll"                   "%DIST%\internal\" >nul
 copy /y "%~dp0adb_log_export.ini"                   "%DIST%\internal\" >nul
 copy /y "%~dp0cmds.ini"                             "%DIST%\internal\" >nul
 copy /y "%~dp0webview2\ui.html"                     "%DIST%\internal\" >nul
+rem [2026-11-29] Agent workbench: ship isolated sources, not webview2 experiments.
+mkdir "%DIST%\internal\gen" >nul 2>&1
+copy /y "%~dp0..\agent_workbench\agent.html"          "%DIST%\internal\" >nul
+copy /y "%~dp0..\agent_workbench\agent.css"           "%DIST%\internal\" >nul
+copy /y "%~dp0..\agent_workbench\agent.js"            "%DIST%\internal\" >nul
+copy /y "%~dp0..\agent_workbench\agent-bridge.js"     "%DIST%\internal\" >nul
+copy /y "%~dp0..\agent_workbench\agent_host.js"       "%DIST%\internal\" >nul
+copy /y "%~dp0..\agent_workbench\gen\tokens.css"      "%DIST%\internal\gen\" >nul
+copy /y "%~dp0..\agent_workbench\gen\components.css"  "%DIST%\internal\gen\" >nul
 rem [2026-11-23] Inline the icon into ui.html before copying it to dist.
 rem   Why: the page is loaded over file://, where <img src="..ico"> fails in
 rem   WebView2 (broken image). inline_icon.py bakes the ico into a base64

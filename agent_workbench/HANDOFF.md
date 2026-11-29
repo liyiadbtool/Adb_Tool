@@ -19,7 +19,7 @@
 
 ## 2. 现在到哪了
 
-**阶段一（UI 骨架）已完成并验证。**
+**阶段一（UI 骨架）与阶段二（通信桥）均已完成并验证。**
 
 | 项 | 状态 |
 |---|---|
@@ -28,9 +28,19 @@
 | 四种状态 | ✅ 空 / 单步 / 多步（进行中）/ 失败 |
 | 交互 | ✅ 步骤展开收起、点选详情、输入框自动增高 |
 | 主题同步接收 | ✅ 模拟父页 postMessage，`--accent` 实测变化 |
-| 通信协议 | ⬜ 只有接收端占位，**阶段二才做** |
+| 通信协议 | ✅ `agent-bridge.js`：配对/30s 超时/乱序/并发/异常/孤儿/重复包 |
+| 三个 op | ✅ `adb.shell`、`fs.read`（路径白名单）、`logcat.tail` |
 
-**阶段二未开始**：请求/响应配对、超时、乱序、并发、接真实 op。
+阶段二产物：`agent-bridge.js`、`tests/`（协议内核 11/11、四段协议 E2E 6/6、
+UI 冒烟 4/4）。一键验收：`python agent_workbench/tests/run_tests.py`。
+
+**阶段三（嵌入主应用）也已完成**：`agent_host.js` 父页桥 + ui.html 一行脚本引用替换 +
+build_gui.bat 从 agent_workbench 复制 7 个文件。验收 `phase3_verify.py` 6/6。
+C# 仍无 `case "agentreq"`，宿主桥用 60ms 优先窗口 + 本地桩兜底。
+
+阶段二开始时 `--check` 曾 FAIL：两份 gen CSS 只有源 md5 头变化，
+令牌/主题/强调色/组件规则数量全部一致（内容未漂）；已按本文件第 8 节
+指示重跑 `extract_tokens.py`，现 `--check` PASS，src md5 `47cf33ce729c`。
 
 ---
 
@@ -42,10 +52,12 @@ agent_workbench/
 ├── README.md           ← 面向使用者的说明（隔离规则/协议）
 ├── agent.html          ← 页面结构（三栏）
 ├── agent.css           ← 本页独有样式（**只用令牌**）
-├── agent.js            ← 假数据 + 渲染 + 主题接收
-└── gen/
-    ├── tokens.css      ← 自动生成，勿手改
-    └── components.css  ← 自动生成，勿手改
+├── agent.js            ← 假数据 + 渲染 + 主题接收 + op 接入
+├── agent-bridge.js     ← 阶段二：通信桥（配对/超时/容错）
+├── gen/
+│   ├── tokens.css      ← 自动生成，勿手改
+│   └── components.css  ← 自动生成，勿手改
+└── tests/              ← 阶段二测试（Node / 浏览器 E2E / UI 冒烟）
 
 tools/
 └── extract_tokens.py   ← 从 ui.html 抽取设计系统
@@ -123,7 +135,7 @@ tokens 加载    --bg=#000000  --space-3=12px
 
 ---
 
-## 8. 你接手后要做的第一件事
+## 8. 你接手后要做的第一件事（阶段二，已完成；协议定义保留供核对）
 
 **阶段二：通信桥**
 
@@ -161,7 +173,7 @@ python tools/extract_tokens.py --check   # 确认样式没漂
 
 ---
 
-## 9. 阶段三：嵌入主应用（阶段二完成后再做）
+## 9. 阶段三：嵌入主应用（已完成；以下为实施记录）
 
 只改 4 处，**全是增量**：
 

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<!-- agent.html 真实 UI 冒烟：父页模拟 C# 回包，驱动 iframe 里的输入框与按钮，
+     检查成功 / ok:false / 白名单拒绝三种情况下步骤卡是否正确着色与显示 err。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Agent UI 冒烟测试</title>
+<link rel="stylesheet" href="../gen/tokens.css">
+<style>
+  body{flex-direction:column;gap:var(--space-2);padding:var(--space-4);
+       font-family:var(--font-ui);color:var(--text);background:var(--bg);}
+  #verdict{font-size:14px;font-weight:700;font-family:var(--font-mono);}
+  #verdict[data-verdict="PASS"]{color:var(--accent);}
+  #verdict[data-verdict="FAIL"]{color:var(--err);}
+  #cases{font-size:12px;font-family:var(--font-mono);}
+  .case{padding:var(--space-1);border-bottom:1px solid var(--border);}
+  .case[data-pass="1"]{color:var(--accent);}
+  .case[data-pass="0"]{color:var(--err);}
+  #fr{width:1200px;height:760px;border:1px solid var(--border);}
+</style>
+</head>
+<body>
+<div id="verdict" data-verdict="RUNNING" data-pass="0" data-total="0">运行中…</div>
+<div id="cases"></div>
+<iframe id="fr" src="../agent.html" title="agent ui"></iframe>
+
+<script>
+(function () {
+  'use strict';
+  var fr = document.getElementById('fr');
+  var mode = 'normal';
+  var reqCount = 0;
+  var results = [];
+
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function add(name, ok, detail) {
+    results.push(!!ok);
+    var d = document.createElement('div');
+    d.className = 'case';
+    d.setAttribute('data-case', name);
+    d.setAttribute('data-pass', ok ? '1' : '0');
+    d.textContent = (ok ? 'PASS  ' : 'FAIL  ') + name + '  ·  ' + detail;
+    document.getElementById('cases').appendChild(d);
+  }
+  function finish() {
+    var p = results.filter(Boolean).length;
+    var v = document.getElementById('verdict');
+    v.setAttribute('data-verdict', p === results.length && p > 0 ? 'PASS' : 'FAIL');
+    v.setAttribute('data-pass', String(p));
+    v.setAttribute('data-total', String(results.length));
+    v.textContent = '结果 ' + p + '/' + results.length;
+  }
+
+  window.addEventListener('message', function (e) {
+    var m = e && e.data;
+    if (!m || m.__agent !== 1 || m.type !== 'req') return;
+    if (e.source !== fr.contentWindow) return;
+    reqCount++;
+    setTimeout(function () {
+      var r = (mode === 'fail')
+        ? { ok: false, err: 'HOST_DENIED: ' + m.op, data: null }
+        : { ok: true, data: 'host> ' + (m.args.cmd || m.args.path || m.args.n) };
+      fr.contentWindow.postMessage({ __agent: 1, type: 'res', id: m.id,
+        ok: r.ok, data: r.data, err: r.err }, '*');
+    }, 40);
+  });
+
+  async function run() {
+    await wait(300);
+    var d = fr.contentDocument;
+    if (!d) { add('iframe 文档可访问', false, 'contentDocument 为 null'); finish(); return; }
+
+    function lastStep() {
+      var all = d.querySelectorAll('#aw-timeline .aw-step');
+      return all[all.length - 1];
+    }
+    function typeAndSend(text) {
+      var inp = d.getElementById('aw-input');
+      inp.value = text;
+      d.getElementById('aw-send').click();
+    }
+
+    /* 1) 成功回包 → 步骤变 done，输出显示 C# data */
+    typeAndSend('getprop ro.product.model');
+    await wait(250);
+    var s1 = lastStep();
+    add('成功回包 → 步骤 done + 显示 data',
+      !!s1 && s1.getAttribute('data-st') === 'done' &&
+      /host> getprop/.test(s1.querySelector('.aw-out').textContent),
+      s1 ? 'st=' + s1.getAttribute('data-st') + ', out=' +
+        s1.querySelector('.aw-out').textContent.slice(0, 40) : '无步骤');
+
+    /* 2) ok:false → 步骤标红 + 详情面板显示 err */
+    mode = 'fail';
+    typeAndSend('pm install broken.apk');
+    await wait(250);
+    var s2 = lastStep();
+    var detail = d.getElementById('aw-detail').textContent;
+    add('ok:false → 步骤 fail + 显示 err',
+      !!s2 && s2.getAttribute('data-st') === 'fail' &&
+      /HOST_DENIED/.test(s2.querySelector('.aw-out').textContent) &&
+      /HOST_DENIED/.test(detail),
+      s2 ? 'st=' + s2.getAttribute('data-st') + ', err 在详情=' + /HOST_DENIED/.test(detail) : '无步骤');
+
+    /* 3) 白名单拒绝：不占用 req id，也不发给父页 */
+    mode = 'normal';
+    d.querySelector('#aw-ops button[data-op="fs.read"]').click();
+    var before = reqCount;
+    typeAndSend('../../etc/passwd');
+    await wait(150);
+    var s3 = lastStep();
+    add('fs.read 白名单 → 本地拒绝，未发请求',
+      !!s3 && s3.getAttribute('data-st') === 'fail' &&
+      /白名单|目录穿越/.test(s3.querySelector('.aw-out').textContent) &&
+      reqCount === before,
+      s3 ? 'st=' + s3.getAttribute('data-st') + ', req ' + before + '→' + reqCount : '无步骤');
+
+    /* 4) 所有请求结算后桥状态回到待命 */
+    var bs = d.getElementById('aw-bridge');
+    add('桥状态无残留 pending',
+      !!bs && /待命/.test(bs.textContent) && bs.getAttribute('data-state') === 'idle',
+      bs ? bs.textContent + ' / ' + bs.getAttribute('data-state') : '无状态元素');
+
+    finish();
+  }
+
+  fr.addEventListener('load', function () { run().catch(function (e) {
+    add('运行异常', false, e && e.message); finish();
+  }); });
+})();
+</script>
+</body>
+</html>
