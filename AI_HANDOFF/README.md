@@ -25,6 +25,9 @@ cd .. && python verify_all.py                :: 必须 16 项 0 失败
 
 > 之后出包只要一条：`python release.py`（它内部会重编 GUI 并再跑一遍全量检查）。
 
+> **UI 技术储备**：`tech-reserve/` 是独立的 UI 知识库（液态玻璃 / 动效 / 新拟态 / 去 AI 味自检表），
+> 与业务代码无关，但改界面之前值得先读。入口：`tech-reserve/README.md`。
+
 > **解压注意**：请用 Windows 资源管理器 / 7-Zip / WinRAR 解压。
 > **不要用 Git Bash 的 `unzip`** —— 它不认 zip 里的 UTF-8 标记，会把 `docs\` 下的中文文件名
 > 解成乱码（`用户使用手册.md` → `ÓÃ»§Ê¹ÓÃÊÖ²á.md`），代码找不到文件。

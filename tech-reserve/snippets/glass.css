@@ -1,0 +1,162 @@
+/* ============================================================================
+ * glass.css · 液态玻璃的纯 CSS 部分（不含折射，零滤镜）
+ * 来源：x01 x02 x07 x17 x18（画心人 simot0etf，MIT）
+ * 这四个都是"加几行就能用"的，风险最低
+ * ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+ * 1. 五行磨砂（全资料里最省力的一段，x01）
+ * 不需要位移图、不需要着色器。加上就有"玻璃"的基本观感
+ * ------------------------------------------------------------------------- */
+.glass-basic {
+  background: rgba(255, 255, 255, .28);              /* 一层很薄的白 */
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .9),           /* 上沿高光 */
+    inset 0 -1px 0 rgba(255, 255, 255, .3),          /* 下沿反光 */
+    inset 0 0 0 .5px rgba(255, 255, 255, .5),        /* 一圈细边 */
+    0 10px 30px rgba(0, 0, 0, .12);                  /* 外阴影 */
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. 毛玻璃底座（x18，深色背景上用这套）
+ * 注意：背后必须有会流动的光斑，否则玻璃没东西可以模糊
+ * ------------------------------------------------------------------------- */
+.glass-dark {
+  background: linear-gradient(160deg,
+    rgba(255,255,255,.22),
+    rgba(255,255,255,.14) 45%,
+    rgba(255,255,255,.08));
+  backdrop-filter: blur(20px) saturate(185%);
+  -webkit-backdrop-filter: blur(20px) saturate(185%);
+  border: 1px solid rgba(255,255,255,.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.63),
+    0 12px 30px rgba(0,0,0,.28);
+}
+
+/* ---------------------------------------------------------------------------
+ * 3. 高光暗边（六层里的第③层，唯一不需要滤镜的一层）
+ * 三件事：外沿亮线 / 内沿暗晕 / 左上角一段"弯的"高光
+ * ------------------------------------------------------------------------- */
+.glass-rim {
+  position: relative;
+}
+.glass-rim::before {                    /* 外沿亮线 + 内沿暗晕 + 贴地影 */
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.45),
+    inset 1.5px 1.5px 1px rgba(255,255,255,.40),
+    inset -1px -1px 1px rgba(255,255,255,.16),
+    0 14px 40px rgba(0,0,0,.28);
+}
+.glass-rim::after {                     /* 左上角那道弧 —— 直角边框 + 径向蒙版 */
+  content: '';
+  position: absolute; left: 8px; top: 8px;
+  width: 50%; height: 50%;
+  border-top: 4px solid #fff;
+  border-left: 4px solid #fff;
+  border-radius: 18px 0 0 0;            /* 只有左上角是圆的 */
+  -webkit-mask-image: radial-gradient(100% 100% at 0 0, #000 30%, transparent 75%);
+          mask-image: radial-gradient(100% 100% at 0 0, #000 30%, transparent 75%);
+  filter: blur(.6px);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+ * 4. 彩虹折射边（纯 CSS，不用着色器）
+ * 关键：conic-gradient + 只保留边框的蒙版（padding + 双蒙版 xor）
+ * ------------------------------------------------------------------------- */
+.rainbow-edge {
+  position: absolute; inset: -1px;
+  border-radius: inherit;
+  padding: 2.5px;                        /* ← 边框宽度 */
+  background: conic-gradient(from -30deg,
+    rgba(255,255,255,.95),
+    rgba(150,225,255,.85) 12%,
+    rgba(255,255,255,.20) 25%,
+    rgba(255,214,150,.80) 40%,
+    rgba(255,255,255,.90) 50%,
+    rgba(255,170,215,.80) 62%,
+    rgba(255,255,255,.15) 75%,
+    rgba(150,240,220,.85) 88%,
+    rgba(255,255,255,.95));
+  /* 「只留边框」的通用写法：内容区 + 整体，取 xor */
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+          mask-composite: exclude;
+  opacity: .75;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+ * 5. 卡片焦散影（x02 实测值）
+ * 光从左上来 → 影子落在右下；灰色影子压一半，彩色焦散补上去
+ * 需要父层 position: relative，并把这两层放在卡片下面
+ * ------------------------------------------------------------------------- */
+.caustic-wrap { position: relative; }
+.caustic-shadow {                        /* 普通灰影 */
+  position: absolute;
+  left: 16px; top: 30px;
+  width: 100%; height: 100%;
+  border-radius: inherit;
+  background: rgba(40, 46, 60, .26);
+  filter: blur(26px);
+  opacity: .5;                           /* 有焦散时压到 .5 */
+  z-index: -2;
+}
+.caustic-glow {                          /* 彩色焦散 */
+  position: absolute;
+  left: 26px; top: 50%;
+  width: 96%; height: 72%;
+  border-radius: inherit;
+  background: var(--caustic-color, #9ecbff);   /* ← 用卡片内容的主色 */
+  filter: blur(28px) saturate(2);              /* saturate(2) 是关键 */
+  opacity: .7;
+  z-index: -3;
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. goo 融合（两块靠近自动粘一起）
+ * HTML 里要有这个 filter：
+ *   <filter id="goo">
+ *     <feGaussianBlur in="SourceGraphic" stdDeviation="9" result="b"/>
+ *     <feColorMatrix in="b" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -10"/>
+ *   </filter>
+ * ------------------------------------------------------------------------- */
+.goo { filter: url(#goo); }
+
+/* ---------------------------------------------------------------------------
+ * 7. 极简融球（两行，父层必须纯色背景）
+ * ------------------------------------------------------------------------- */
+.metaball-stage { filter: contrast(30); background: #fff; }
+.metaball-balls { filter: blur(24px); }
+
+/* ---------------------------------------------------------------------------
+ * 8. 卡片顶高光 / 下沿反光（给现有 --shadow-card 补两层）
+ * 如果卡片已经有 inset 0 1px 0 的高光，只缺这两层
+ * ------------------------------------------------------------------------- */
+.card-polish {
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.08),    /* 上沿（已有） */
+    inset 0 -1px 0 rgba(255,255,255,.06),   /* ← 补：下沿反光 */
+    inset 0 0 0 .5px rgba(255,255,255,.05), /* ← 补：细边 */
+    0 1px 2px rgba(0,0,0,.20),
+    0 10px 24px -16px rgba(0,0,0,.55);
+}
+
+/* ---------------------------------------------------------------------------
+ * 9. 降级：折射无效时退回磨砂
+ * backdrop-filter: url() 只有 Chromium 支持，必须写降级
+ * ------------------------------------------------------------------------- */
+.glass-safe {
+  backdrop-filter: blur(8px) saturate(1.4);      /* 打底 */
+}
+@supports (backdrop-filter: url(#probe)) {
+  .glass-safe { backdrop-filter: blur(.4px) url(#lg); }   /* 升级 */
+}
