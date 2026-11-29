@@ -22400,9 +22400,15 @@ document.addEventListener('DOMContentLoaded', function (){
     });
     bindHover('dev-badge', devTipHtml);
 
-    // 事件委托挂在弹窗身上（已挂到 body）
+    /* 2026-11-29 修：buildDevPop() 只 createElement、**没有挂到文档**。
+       后果（实测）：
+         · initDevBadge 这里建的 pop 是**游离节点**，里面的 wadb 输入框也跟着游离
+           （#wadb-pop 的子节点被搬进它 → #wadb-pop.innerHTML 变 0，符合观测）
+         · openDevPop() 里 $('v15-devpop') 查不到游离节点 → **又建一个空面板**
+         · 结果：设备面板能打开，但里面没有无线调试输入框，#wadb-host 永远不存在
+       修：建完立刻挂到 body（attachPop 后续也只是 ensure 位置，重复挂载无害）。 */
     var pop = $('v15-devpop');
-    if (!pop) pop = buildDevPop();
+    if (!pop) { pop = buildDevPop(); if (pop && !pop.parentNode) document.body.appendChild(pop); }
     pop.addEventListener('click', function(ev){
       ev.stopPropagation();
       var t = ev.target;
@@ -22664,7 +22670,16 @@ document.addEventListener('DOMContentLoaded', function (){
     try { migrateAccent(); } catch (e) {}
     try { rebuildFontTable(); } catch (e) {}
     try { initLogPill(); } catch (e) {}
-    try { initDevBadge(); } catch (e) {}
+    /* 2026-11-29：原来这里是空 catch —— buildDevPop() 抛异常会被**静默吞掉**，
+       表现为"设备面板打不开 / 无线调试输入框不存在"，且完全查不到原因
+       （探针实测：#wadb-pop.innerHTML 为空、#wadb-host 从未出现）。
+       先把异常记下来（同时进 window.__bootErr 便于自动化测试读取），
+       再决定修 buildDevPop 还是改测试。 */
+    try { initDevBadge(); }
+    catch (e) {
+      try { window.__bootErr = 'initDevBadge: ' + (e && e.message ? e.message : e); } catch (_) {}
+      try { console.error('initDevBadge failed', e); } catch (_) {}
+    }
     try { syncDispSeg(); } catch (e) {}
 
     // A16：弹窗层收口（互斥 / 外部点击关闭 / 锚点跟随 / Esc）。
