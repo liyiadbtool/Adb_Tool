@@ -19,8 +19,13 @@
 | [`03-edge-glow-and-merge.md`](03-edge-glow-and-merge.md) | 边缘光（周长坐标）、融球三种实现、玻璃叠玻璃 | 做发光边框 / 加载态 |
 | [`04-neumorphism.md`](04-neumorphism.md) | 新拟态：三条规则两道光 | 做浅色拟物界面 |
 | [`05-ui-self-audit.md`](05-ui-self-audit.md) | **去 AI 味 · UI 自检表**（本项目的落地版） | 每次交付前过一遍 |
+| [`06-advanced-techniques.md`](06-advanced-techniques.md) | **进阶技巧**：惯性滚动、文字图集、命中测试、`backdrop-filter: url()` 的坑、实例化、帧驱动引擎 | 前五份没覆盖的实战细节 |
 | [`COVERAGE.md`](COVERAGE.md) | **覆盖清单**：22 个包逐包提炼了什么、未读部分是为什么 | 怀疑"是不是漏了"时看 |
 | [`SOURCES.md`](SOURCES.md) | 22 个原始包的清单、作者、许可 | 需要追溯出处 |
+| `_selfcheck.py` | **自检脚本**：文件/链接/语法/数值一致性/覆盖声明/主应用零改动，共 20 项 | 改完储备后跑一次，必须 20/20 |
+
+> 自检怎么跑：`python tech-reserve/_selfcheck.py` → 期望 `PASS 20 / FAIL 0`。
+> 它会把"没有遗漏"从口头保证变成可复跑的检查（第 3 轮就是靠它抓到 2 个真实缺口）。
 
 ## 代码片段（可直接复制）
 
@@ -39,6 +44,14 @@
 2. **同屏玻璃 ≤ 5~6 块。** `backdrop-filter` 和 `feDisplacementMap` 都吃 GPU，超了就掉帧。
 3. **动画只动 `transform` 和 `opacity`。** 动 `width/top/margin` 会触发重排，手机必掉帧。
    唯一例外：滑动删除时的高度收起（0.32s）。
+
+## 三条最容易踩的坑（代价最大）
+
+1. **`backdrop-filter: url()` 只有 Chromium 支持**，且玻璃上的子元素**不能带 `opacity`/`filter`**
+   —— 否则 Chrome 会出现一条横向彩色条纹，查一天都查不到原因。见 [`06`](06-advanced-techniques.md) §7。
+2. **`cubic-bezier` 的第二控制点必须 > 1 才会过冲。**
+   看到 `.xx, 0.7x, ...` 的都是"假 spring"，只是慢一点的 ease。
+3. **`feImage` 做位移图时 `filterUnits` 必须是 `userSpaceOnUse`**，否则位移图和元素尺寸对不上。
 
 ## 给 AI 的调用方式
 
