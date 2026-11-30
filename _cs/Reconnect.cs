@@ -215,6 +215,15 @@ namespace AdbLogExport
                     if (justRecovered) { perTry = 10000; justRecovered = false; }
                     else if (step == 0) { perTry = 3500; }
                     else { perTry = 2200; }
+
+                    // 2026-11-30（现场）：perTry 必须压在剩余预算里。
+                    // 原来不管预算，15 秒的刷新在最坏情况下（两次 hang + 一次
+                    // ResetServer + 一次 10 秒重探）能跑到 39 秒还没停 ——
+                    // 界面一直"执行中"，用户以为卡死了，而日志写着"最多 15 秒"。
+                    long leftNow = budgetMs - spent;
+                    if (leftNow < 400) break;
+                    if (perTry > leftNow) perTry = (int)leftNow;
+
                     Snap s = ScanOnce(perTry);
                     step++;
 
@@ -252,7 +261,12 @@ namespace AdbLogExport
                         {
                             didRecover = true;
                             if (verbose) Warn("adb 连续无响应，正在重启 adb 服务 ...");
-                            ResetServer(verbose);
+                            // 把剩余预算交给 ResetServer：它内部会按这个上限
+                            // 逐步裁剪（kill/等端口/start-server/校验），
+                            // 不会再出现"说 15 秒、实际 40 秒"。
+                            int recCap = (int)(budgetMs - (Environment.TickCount - t0) - 1200);
+                            if (recCap < 3000) recCap = 3000;
+                            ResetServer(verbose, recCap);
                             if (LAST_RESET_FATAL) break;   // 端口被别人占着，等也没用
                             justRecovered = true;
                             hangStreak = 0;
@@ -290,7 +304,9 @@ namespace AdbLogExport
                         {
                             Warn("等了 " + (spent / 1000) + " 秒仍没有设备，重启 adb 服务重新枚举 USB ...");
                         }
-                        ResetServer(verbose);
+                        int recCap2 = (int)(budgetMs - (Environment.TickCount - t0) - 1200);
+                        if (recCap2 < 3000) recCap2 = 3000;
+                        ResetServer(verbose, recCap2);
                         if (LAST_RESET_FATAL) break;
                         justRecovered = true;
                         continue;
@@ -304,10 +320,16 @@ namespace AdbLogExport
                     Thread.Sleep(g);
                 }
 
-                // 超预算了：把最后一次看到的真实状态落到全局，避免上层用陈旧值
-                Snap last = ScanOnce(2000);
-                if (last.state == ST_OK) { ParseDevices(last.raw); return DEVN > 0; }
-                if (last.state != ST_HANG) ParseDevices(last.raw);
+                // 超预算了：把最后一次看到的真实状态落到全局，避免上层用陈旧值。
+                // 这次补探只是为了"别把旧状态当新状态"，也必须吃预算 ——
+                // 原来固定 2000ms，15 秒的预算会变成 17 秒。剩余不足就跳过。
+                long lastLeft = budgetMs - (Environment.TickCount - t0);
+                if (lastLeft > 600)
+                {
+                    Snap last = ScanOnce((int)(lastLeft > 2000 ? 2000 : lastLeft));
+                    if (last.state == ST_OK) { ParseDevices(last.raw); return DEVN > 0; }
+                    if (last.state != ST_HANG) ParseDevices(last.raw);
+                }
                 return false;
             }
 
@@ -356,10 +378,23 @@ namespace AdbLogExport
             // 重启 adb 服务：kill-server -> 等端口释放 -> 需要就硬杀 -> start-server -> 校验
             internal static bool ResetServer(bool verbose)
             {
+                return ResetServer(verbose, 30000);
+            }
+
+            // 2026-11-30（现场 P0）：带预算的重启。
+            //
+            // capMs = 这条恢复路径最多允许占用多少毫秒。原来各步超时是固定值
+            // （2500 + 2000 + 1500 + 1500 + 2×6500 + 8000），最坏能吃掉 30 秒，
+            // 而调用方 WaitDevice 对外承诺的是"最多 15 秒"。现场截图里就是
+            // 39 秒还在"执行中"，日志却写着 15 秒 —— 用户只会认为工具卡死。
+            // 现在每步都按剩余预算裁剪，到点就收手（不置 FATAL，交给上层收尾）。
+            internal static bool ResetServer(bool verbose, int capMs)
+            {
                 string o = "";
                 string e = "";
                 bool to = false;
                 LAST_RESET_FATAL = false;
+                long r0 = Environment.TickCount;
 
                 // ---- 0. 先看 5037 上蹲的是不是 adb ----
                 // 如果是别的程序（代理、杀软、占位脚本、其他工具的服务），
@@ -379,19 +414,24 @@ namespace AdbLogExport
                 }
 
                 // ---- 1. 先礼 ----
-                RunRaw(new List<string> { "kill-server" }, 2500, out o, out e, out to, true);
+                int t1 = StepLeft(r0, capMs, 2500);
+                if (t1 <= 0) return false;
+                RunRaw(new List<string> { "kill-server" }, t1, out o, out e, out to, true);
 
                 // ---- 2. 等 5037 真正空出来 ----
                 // Windows 上进程退出与端口释放不是同时完成的，立刻 start-server
                 // 经常撞上"端口被占用"，起一个坏 server —— 这正是重连后搜不到设备的原因之一。
-                bool freed = WaitPort(false, 2000);
+                int t2 = StepLeft(r0, capMs, 2000);
+                bool freed = (t2 > 0) && WaitPort(false, t2);
 
                 // ---- 3. 端口还在 -> 先按 adb 清一遍，再看是不是被别的程序占了 ----
                 if (!freed)
                 {
                     KillAdbProcs();
-                    WaitNoAdbProc(1500);
-                    freed = WaitPort(false, 1500);
+                    int t3 = StepLeft(r0, capMs, 1500);
+                    if (t3 > 0) WaitNoAdbProc(t3);
+                    int t4 = StepLeft(r0, capMs, 1500);
+                    freed = (t4 > 0) && WaitPort(false, t4);
                 }
 
                 // ---- 4. 端口仍被占：不是 adb 的问题，再起也没用，直接说清楚 ----
@@ -423,11 +463,14 @@ namespace AdbLogExport
                 bool up = false;
                 for (int i = 0; i < 2 && !up; i++)
                 {
+                    int t5 = StepLeft(r0, capMs, 5000);
+                    if (t5 <= 0) break;
                     o = "";
                     e = "";
                     to = false;
-                    RunRaw(new List<string> { "start-server" }, 5000, out o, out e, out to, true);
-                    up = WaitPort(true, 1500);
+                    RunRaw(new List<string> { "start-server" }, t5, out o, out e, out to, true);
+                    int t6 = StepLeft(r0, capMs, 1500);
+                    up = (t6 > 0) && WaitPort(true, t6);
                     if (!up) Thread.Sleep(250);
                 }
                 if (!up)
@@ -448,7 +491,9 @@ namespace AdbLogExport
                 o = "";
                 e = "";
                 to = false;
-                int rc = RunRaw(new List<string> { "devices" }, 8000, out o, out e, out to, true);
+                int t7 = StepLeft(r0, capMs, 8000);
+                if (t7 <= 0) t7 = 1;          // RunRaw 的 0 表示无限等，绝不能传 0
+                int rc = RunRaw(new List<string> { "devices" }, t7, out o, out e, out to, true);
                 bool responsive = !to && rc == 0;
 
                 if (verbose)
@@ -457,6 +502,15 @@ namespace AdbLogExport
                     else Hint("adb 服务已启动，设备还在重新枚举，继续等 ...");
                 }
                 return true;
+            }
+
+            // 这一步还能用多少毫秒。返回 0 表示预算已耗尽，调用方必须跳过这一步。
+            private static int StepLeft(long t0, int capMs, int want)
+            {
+                long left = capMs - (Environment.TickCount - t0);
+                if (left <= 0) return 0;
+                if (want > left) return (int)left;
+                return want;
             }
 
             // 谁在监听 5037。返回 0 表示查不到。
@@ -517,6 +571,20 @@ namespace AdbLogExport
                 {
                     Process p = Process.GetProcessById(pid);
                     return p.ProcessName + ".exe";
+                }
+                catch { return ""; }
+            }
+
+            // 2026-11-30：取 PID 对应的可执行文件全路径。
+            // 诊断要回答"5037 上的服务到底是哪份 adb 起的"，只给进程名 adb.exe
+            // 等于没说 —— 本机四份 adb 全叫 adb.exe。取不到就返回空，不抛。
+            internal static string ProcPath(int pid)
+            {
+                if (pid <= 0) return "";
+                try
+                {
+                    Process p = Process.GetProcessById(pid);
+                    return p.MainModule.FileName;
                 }
                 catch { return ""; }
             }
@@ -638,6 +706,8 @@ namespace AdbLogExport
                 internal string path = "";
                 internal string ver = "";
                 internal bool used;          // 是不是本工具正在用的这个
+                internal bool running;       // 2026-11-30：是否正在运行（进程扫描补进来的）
+                internal int pid;            // 与 running 配套，诊断里点得出来是谁
             }
 
             // 扫出机器上所有 adb.exe。
@@ -706,6 +776,65 @@ namespace AdbLogExport
                     c.ver = ReadAdbVersion(full);
                     list.Add(c);
                 }
+
+                // 2026-11-30（现场）：只扫 PATH 和常见 SDK 目录会漏掉"别的工具自带、
+                // 但正在跑"的那一份。本次现场 SynTestUtil 在 Downloads 下带着 34.0.5
+                // 的 adb 常驻，它先起了 5037；本工具（37.0.1）每次调用都被
+                // "server doesn't match this client; killing..." 打断 —— 终端里
+                // devices 看得见设备，工具里却一直"adb 无响应"。
+                // 更糟的是诊断列表里没有它，于是判了个"版本一致"，把用户带偏。
+                // 所以：正在运行的 adb.exe 也必须进比对列表。
+                try
+                {
+                    Process[] running = Process.GetProcessesByName("adb");
+                    for (int i = 0; i < running.Length; i++)
+                    {
+                        string path = "";
+                        try { path = running[i].MainModule.FileName; }
+                        catch { path = ""; }          // 权限不足时不猜
+                        if (path.Length == 0) continue;
+
+                        string key2 = path.ToLowerInvariant();
+                        if (seenFile.Contains(key2)) continue;
+                        seenFile.Add(key2);
+
+                        AdbCopy c2 = new AdbCopy();
+                        c2.path = path;
+                        c2.used = string.Equals(path, ADB, StringComparison.OrdinalIgnoreCase);
+                        c2.ver = ReadAdbVersion(path);
+                        c2.running = true;
+                        c2.pid = running[i].Id;
+                        list.Add(c2);
+                    }
+                }
+                catch { }
+
+                // 本工具正在用的这一份也必须进列表。
+                // 它可能来自 ini 的 adb=C:\其他工具自带\adb.exe，根本不在 PATH 里 ——
+                // 那样上面两轮都扫不到它，列表里全是"别人的 adb"，用户会更糊涂：
+                // 明明配了一份，报告里却没有。带 * 的必须是它。
+                if (!string.IsNullOrEmpty(ADB) && (ADB.IndexOf('\\') >= 0 || ADB.IndexOf('/') >= 0))
+                {
+                    string selfPath = "";
+                    try { selfPath = Path.GetFullPath(ADB); } catch { selfPath = ADB; }
+                    string key3 = selfPath.ToLowerInvariant();
+                    if (!seenFile.Contains(key3))
+                    {
+                        bool exists = false;
+                        try { exists = File.Exists(selfPath); } catch { }
+                        if (exists)
+                        {
+                            seenFile.Add(key3);
+                            AdbCopy c3 = new AdbCopy();
+                            c3.path = selfPath;
+                            c3.used = true;
+                            c3.ver = ReadAdbVersion(selfPath);
+                            // 放在最前面：带 * 的那份一眼可见
+                            list.Insert(0, c3);
+                        }
+                    }
+                }
+
                 return list;
             }
 
@@ -793,6 +922,11 @@ namespace AdbLogExport
                     }
                 }
 
+                // 先探一次 5037 上那份服务是谁、版本是否与本工具一致。
+                // 为什么提前：下面"本机 adb 版本一致"那句结论要参考它 ——
+                // 服务版本不一致时再说"暂不会互相踢掉"就是自相矛盾。
+                string serverLine = ProbeServerVersion();
+
                 // 本机有几份 adb（多版本共存 = 随机断线的头号环境原因）
                 List<AdbCopy> copies = FindAllAdb();
                 LAST_ADB_COPIES = copies.Count;
@@ -804,7 +938,9 @@ namespace AdbLogExport
                     for (int i = 0; i < copies.Count; i++)
                     {
                         sb.AppendLine("             " + (copies[i].used ? "* " : "  ")
-                            + copies[i].ver + "  " + copies[i].path);
+                            + copies[i].ver + "  " + copies[i].path
+                            + (copies[i].running
+                                ? "   （运行中 PID " + copies[i].pid + "）" : ""));
                         if (copies[i].ver.Length > 0)
                         {
                             if (v0.Length == 0) v0 = copies[i].ver;
@@ -812,7 +948,28 @@ namespace AdbLogExport
                         }
                     }
                     if (!LAST_ADB_MIXED_VER)
-                        sb.AppendLine("             （版本一致，暂不会互相踢掉；建议长期只留一份，减少踩坑）");
+                    {
+                        if (LAST_SERVER_MISMATCH)
+                        {
+                            // 文件之间版本一样，但正在当服务的那份对不上 ——
+                            // 这种情况比"多份不同版本"更隐蔽，必须单独说。
+                            sb.AppendLine("             （以上副本版本一致，但 5037 上那份服务不同 —— 见下面一行）");
+                        }
+                        else
+                        {
+                            // 版本一致也要看"有没有别人正在跑"：一致只是不会互踢，
+                            // 但那份仍可能先占着 5037，工具重启服务时会被它再抢回去。
+                            bool otherRunning = false;
+                            for (int i = 0; i < copies.Count; i++)
+                            {
+                                if (copies[i].running && !copies[i].used) otherRunning = true;
+                            }
+                            if (otherRunning)
+                                sb.AppendLine("             （版本一致，但其中一份正在运行 —— 它可能抢先占着 5037；建议只留一份）");
+                            else
+                                sb.AppendLine("             （版本一致，暂不会互相踢掉；建议长期只留一份，减少踩坑）");
+                        }
+                    }
                 }
 
                 // adb 进程数 + 各自路径（多版本共存一眼就能看出来）
@@ -846,8 +1003,10 @@ namespace AdbLogExport
                     sb.AppendLine("  adb 进程   (查询失败)");
                 }
 
-                // 5037 端口
-                sb.AppendLine("  5037 端口  " + (PortOpen(300) ? "在监听" : "未监听（server 没起来）"));
+                // 5037 端口 + 到底是哪份 adb 在当服务（内容已在上面探好）
+                bool portOpen = PortOpen(300);
+                sb.AppendLine("  5037 端口  " + (portOpen ? "在监听" : "未监听（server 没起来）"));
+                if (serverLine.Length > 0) sb.Append(serverLine);
 
                 // 环境变量
                 string ah = Environment.GetEnvironmentVariable("ANDROID_HOME");
@@ -876,6 +1035,42 @@ namespace AdbLogExport
                 return sb.ToString();
             }
 
+            // 2026-11-30：探 5037 上那份服务的身份，返回要打印的文本（可能为空）。
+            // 同时把结论写进 LAST_SERVER_*，供 DoDiag 直接下判断。
+            //
+            // 为什么值得单独做：本机四份 adb 全叫 adb.exe，只看进程名等于没说。
+            // 现场"设备在线却识别不到"的唯一铁证就是"服务不是这一份、版本还不一致"，
+            // 而原来的诊断只比文件版本，正好漏掉正在跑的那个。
+            private static string ProbeServerVersion()
+            {
+                LAST_SERVER_MISMATCH = false;
+                LAST_SERVER_VER = "";
+                LAST_SERVER_PATH = "";
+
+                if (!PortOpen(300)) return "";
+                string spath = ProcPath(PortOwnerPid());
+                if (spath.Length == 0) return "";       // 权限不足：不猜，也不吓人
+
+                LAST_SERVER_PATH = spath;
+                LAST_SERVER_VER = ReadAdbVersion(spath);
+                string selfVer = ReadAdbVersion(ADB);
+                if (LAST_SERVER_VER.Length > 0 && selfVer.Length > 0
+                    && !string.Equals(LAST_SERVER_VER, selfVer, StringComparison.OrdinalIgnoreCase))
+                {
+                    LAST_SERVER_MISMATCH = true;
+                }
+
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("  5037 服务  " + (LAST_SERVER_VER.Length > 0 ? LAST_SERVER_VER : "(版本未知)")
+                    + "  " + spath);
+                if (LAST_SERVER_MISMATCH)
+                {
+                    sb.AppendLine("              ↑ 与本工具 " + selfVer + " 不一致：每次调用都会互相 kill，");
+                    sb.AppendLine("                表现就是 devices 卡几十秒、被判成\"adb 无响应\" —— 设备其实是在线的");
+                }
+                return sb.ToString();
+            }
+
             // Diagnose 顺带留下的结论素材（只给主线程的 DoDiag 用）
             internal static int LAST_SCAN_STATE = ST_NONE;
             internal static int LAST_SCAN_ONLINE = 0;
@@ -884,6 +1079,11 @@ namespace AdbLogExport
             internal static int LAST_ADB_COPIES = 0;
             internal static bool LAST_ADB_MIXED_VER = false;
             internal static string LAST_FIRST_PROC_PATH = "";
+
+            // 2026-11-30：5037 上那份服务的身份。诊断要靠它点破"设备在线但识别不到"。
+            internal static bool LAST_SERVER_MISMATCH = false;
+            internal static string LAST_SERVER_VER = "";
+            internal static string LAST_SERVER_PATH = "";
         }
 
         // ====================================================================
@@ -899,6 +1099,21 @@ namespace AdbLogExport
             int st = Rec.LAST_SCAN_STATE;
             int procs = Rec.AdbProcCount();
             bool port = Rec.PortOpen(300);
+
+            // 2026-11-30（现场 P0）：这条比"有多份 adb"更硬 —— 它直接说明
+            // 现在 5037 上回话的那个 server 和本工具不是同一个版本。
+            // 这种状态下 devices 会反复被杀/重建，一次探测能卡 40 秒，
+            // 工具只能判"无响应"，而用户在终端敲 adb devices 却看得见设备。
+            if (Rec.LAST_SERVER_MISMATCH)
+            {
+                Fail("5037 上的 adb 服务版本与本工具不一致 —— 这就是\"设备在线却识别不到\"的直接原因");
+                Hint("服务来自：" + Rec.LAST_SERVER_VER + "  " + Rec.LAST_SERVER_PATH);
+                Hint("本工具用的是：" + ADB);
+                Hint("两套 adb 会互相 kill 服务，谁在跑命令谁就被打断。");
+                Hint("处理：关掉占用它的那个工具（SynTestUtil / Android Studio / 其它 adb 助手），");
+                Hint("或把它们的 adb 换成同一份；然后按 :rr 让本工具这份接管 5037。");
+                Console.WriteLine();
+            }
 
             // 这一条放在最前面：只要机器上有多份不同版本的 adb，
             // 后面所有"搜不到设备"都可能只是它的症状。
