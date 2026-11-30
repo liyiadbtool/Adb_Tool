@@ -411,10 +411,14 @@ namespace AdbLogExport
             {
                 Directory.CreateDirectory(dir);
                 StringBuilder sb = new StringBuilder();
-                sb.Append("# seq\tkind\tstate\tremote\tfile\tsize\tmd5\tmode\towner\n");
+                sb.Append("# 仅含已备份/新增项\tseq\tkind\tstate\tremote\tfile\tsize\tmd5\tmode\towner\n");
                 for (int i = 0; i < items.Count; i++)
                 {
                     SysPushItem it = items[i];
+                    /* 2026-11-30（PUSH-01 P0）：skip 项（内容相同/路径非法）没有备份文件，
+                       写进清单会让还原时把空 FileName 当成"备份缺失"计入失败。
+                       清单只记"已备份 / 新增"两类。 */
+                    if (it.Action == "skip") continue;
                     sb.Append(it.Seq).Append('\t').Append(it.Kind).Append('\t').Append(it.State)
                       .Append('\t').Append(it.Remote).Append('\t').Append(it.FileName)
                       .Append('\t').Append(it.Size).Append('\t').Append(it.Md5)
@@ -618,9 +622,31 @@ namespace AdbLogExport
 
                 if (it.State == "new")
                 {
-                    SpSh("rm -f '" + it.Remote.Replace("'", "'\\''") + "'");
-                    okc++; continue;
+                    /* 2026-11-30（PUSH-01）：这些是"推包前设备上原本没有"的文件，
+                       还原要删掉。删之前把 size/md5/mtime 记进 tombstone.tsv —— 只做审计，
+                       不自动恢复；否则用户事后无法判断"到底删了什么"。 */
+                    string q = "'" + it.Remote.Replace("'", "'\\''") + "'";
+                    string meta = SpSh("stat -c '%s %Y' " + q + " 2>/dev/null");
+                    string md = SpDevMd5(it.Remote);
+                    try
+                    {
+                        File.AppendAllText(Path.Combine(backupDir, "tombstone.tsv"),
+                            DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                            + "\t" + it.Remote + "\t" + meta.Replace('\t', ' ') + "\t" + md + "\n",
+                            new UTF8Encoding(false));
+                    }
+                    catch { }
+                    string rmr = SpSh("rm -f " + q + " 2>&1");
+                    if (rmr.IndexOf("error", StringComparison.OrdinalIgnoreCase) >= 0
+                        || rmr.IndexOf("denied", StringComparison.OrdinalIgnoreCase) >= 0)
+                    { bad++; SpLog("删除失败（新增项）：" + it.Remote + "：" + rmr); }
+                    else okc++;
+                    continue;
                 }
+                /* 旧清单兼容：早期版本把 skip 项也写进来了，那些项没有 FileName，
+                   不能算"备份缺失"，否则还原会虚报失败。 */
+                if (string.IsNullOrEmpty(it.FileName))
+                { SpLog("跳过（未备份项，无需还原）：" + it.Remote); continue; }
                 string local = Path.Combine(fdir, it.FileName);
                 if (!File.Exists(local)) { bad++; SpLog("备份缺失：" + it.FileName); continue; }
 

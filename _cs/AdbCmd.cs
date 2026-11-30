@@ -96,8 +96,12 @@ namespace AdbLogExport
                 }
             }
 
+            /* 2026-11-30（ADB-01 P0）：只改 SERIAL 不改 SERIAL_OK，BuildPsi 会回退 DEVID，
+               于是 `adb -s <另一台> ...` 静默打到当前设备（写错盘的典型）。
+               这里成对设置与还原；只设不还原会让一条命令之后全局永真。 */
             string bak = SERIAL;
-            if (explicitSerial != null) SERIAL = explicitSerial;
+            bool bakOk = SERIAL_OK;
+            if (explicitSerial != null) { SERIAL = explicitSerial; SERIAL_OK = true; }
             try
             {
                 // 顺序很重要，这里踩过坑：
@@ -123,6 +127,7 @@ namespace AdbLogExport
             finally
             {
                 SERIAL = bak;
+                SERIAL_OK = bakOk;
             }
         }
 

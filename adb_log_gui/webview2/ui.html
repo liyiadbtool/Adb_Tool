@@ -11543,6 +11543,9 @@ function onMessage(ev){
     case 'status': setStatus(msg); break;      // status 字段在顶层，传整个 msg
     case 'begin': beginRun(msg); break;
     case 'end':
+      /* 2026-11-30：网络模拟的结束回执走专用处理（回读结果决定"是否真的生效"） */
+      /* busy 拒绝的回执不带 src，但我们正在等回读时它就是我们的 —— 一并交给 nsOnEnd 重投 */
+      if((msg.src === 21 || (msg.busy && _nsStage)) && typeof nsOnEnd === 'function'){ try { nsOnEnd(msg); } catch(e){} break; }
       endRun(msg);
       if(_customRunning) customOnEnd(msg);
       // 2026-11-22（需求）：Monkey 任务结束时收尾（含用户中途停止、或异常退出）。
@@ -11689,6 +11692,7 @@ function appendEcho(msg){
   //   看起来像是终端卡住了，实际是诊断页在后台跑 getprop。
   //   这一行只是"回显"过滤；输出行早就在 appendLines 里被收进 _linkBuf 了。
   if(msg.src === 20) return;
+  if(msg.src === 21) return;        // 2026-11-30：网络模拟回读不刷终端
   var slot = msg.slot || 0;
   var box = document.getElementById('logbox-' + slot);
   if(!box) return;
@@ -11770,6 +11774,11 @@ function appendLine(msg){
   if(msg.src === 15){ try { (_fb._scanBuf = _fb._scanBuf || []).push(msg.text || ''); } catch(e){} return; }
   // src=16：Activity 黑名单文件 push 输出
   if(msg.src === 16){ try { fbLog('  ' + (msg.text||''), ''); } catch(e){} return; }
+  // 2026-11-30：src=21 —— 网络模拟的"下发 + 回读"，只进缓冲，不刷终端
+  if(msg.src === 21){
+    try { (_nsBuf = _nsBuf || []).push(msg.text || ''); } catch(e){}
+    return;
+  }
   // src=20：诊断页 —— 连通性采集（AUTH=/DEVSTATE=/MODEL=/ABI=/SDK=）
   if(msg.src === 20){
     try { (_diag._linkBuf = _diag._linkBuf || []).push(msg.text || ''); } catch(e){}
@@ -19614,13 +19623,63 @@ function nsRun(act){
   }
   if(!cmd) return;
   if(!_online){ toast('设备未连接'); nsOut('未下发（设备未连接）：' + cmd, 'e'); return; }
+
+  /* 2026-11-30（NET-01 P0）：原来这里无条件 toast('已下发')，而 after 变量从未被赋值，
+     所以"回读复核"一次都没发出去 —— 用户看到的"成功"是纯假回执。
+     现在改成回包驱动：下发 → 等 end → 发回读 → 等回读 end → 解析结果才提示成功。
+     走 src=21 专用通道，输出不刷终端（终端只显示 nsOut 的摘要）。 */
+  if(act === 'proxyon' || act === 'proxyoff' || act === 'wekon') after = 'stproxyget';
+  _nsStage = 'write';
+  _nsCmd = cmd; _nsAfter = after; _nsBuf = []; _nsTry = 0;
   nsOut('→ ' + cmd + '   # ' + note, 'c');
-  post('quick', cmd);
-  if(after){
-    // 隔一拍再发回读：两条命令走同一个 busy 通道，紧接着发会被互斥挡掉
-    setTimeout(function(){ nsOut('→ ' + after + '   # 回读复核（别只看退出码）', 'c'); post('quick', after); }, 900);
+  nsOut('… 已下发，等待回读', 'c');
+  post('run', cmd, 21);
+  if(_nsTimer) clearTimeout(_nsTimer);
+  _nsTimer = setTimeout(function(){
+    if(_nsStage){ _nsStage = ''; toast('未收到回读，状态未知','err'); nsOut('× 6 秒内没收到回执，结果未知', 'e'); }
+  }, 6000);
+}
+
+/* 回执处理：busy 重投 → 写完发回读 → 回读结果决定成败 */
+var _nsStage = '', _nsCmd = '', _nsAfter = '', _nsBuf = [], _nsTry = 0, _nsTimer = 0;
+function nsOnEnd(m){
+  if(!_nsStage) return;
+  if(m && m.busy){
+    if(_nsTry >= 8){ _nsStage=''; toast('设备忙，重投 8 次仍被拒','err'); return; }
+    _nsTry++;
+    setTimeout(function(){ if(_nsStage) post('run', _nsCmd, 21); }, 350);
+    return;
   }
-  toast('已下发：' + cmd);
+  if(!m || !m.ok){ _nsStage=''; toast('指令执行失败','err'); nsOut('× 执行失败：' + ((m && m.err) || ''), 'e'); return; }
+  if(_nsStage === 'write'){
+    if(!_nsAfter){ _nsStage=''; doneNsOk(); return; }
+    _nsStage = 'read'; _nsBuf = [];
+    nsOut('→ ' + _nsAfter + '   # 回读复核（不看退出码，只看回读值）', 'c');
+    post('run', _nsAfter, 21);
+    return;
+  }
+  // stage === 'read'
+  _nsStage = '';
+  var txt = (_nsBuf || []).join('\n');
+  if(!txt.replace(/\s/g,'')){ toast('回读为空，无法确认是否生效','err'); nsOut('× 回读无输出', 'e'); return; }
+  if(nsCheckApplied(txt)) doneNsOk(); else { toast('已下发，但回读未确认生效','err'); nsOut('× 回读与预期不符：\n' + txt, 'e'); }
+}
+function doneNsOk(){
+  if(_nsTimer){ clearTimeout(_nsTimer); _nsTimer = 0; }
+  toast('已生效','ok');
+  nsOut('√ 回读确认已生效', 'c');
+}
+/* 判定：能看到目标代理地址 / 或三个键已清空 */
+function nsCheckApplied(txt){
+  var t = txt || '';
+  if(_nsCmd.indexOf('stproxyon') === 0){
+    var ip = _nsCmd.replace(/^stproxyon\s+/, '').replace(/^\s+|\s+$/g,'');
+    return ip && t.indexOf(ip) >= 0;
+  }
+  if(_nsCmd.indexOf('stproxyoff') === 0){
+    return /(null|未设置|已清除|已删除|none)/i.test(t);
+  }
+  return t.length > 0;
 }
 
 /* ==================== UI 对比页（2026-11-15） ====================
