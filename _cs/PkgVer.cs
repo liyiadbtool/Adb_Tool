@@ -1124,6 +1124,11 @@ namespace AdbLogExport
 
             StringBuilder sb = new StringBuilder();
             sb.Append("echo '##ACT'; dumpsys activity activities 2>/dev/null | grep -E 'topResumedActivity|mResumedActivity'; ");
+            /* 2026-11-30（APK 页"查前台"失效）：车机上 dumpsys window 的 mCurrentFocus/mFocusedApp
+               常年是 null，dumpsys activity activities 里也没有 ResumedActivity 行（HMI 不是标准
+               Activity 栈），于是三处证据全空 → "没有识别出前台应用"。
+               补第四处：dumpsys activity top 的 ACTIVITY 行（实测车机可用）。 */
+            sb.Append("echo '##TOP'; dumpsys activity top 2>/dev/null | grep -m3 'ACTIVITY'; ");
             sb.Append("echo '##WIN'; dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp|mDisplayId='; ");
             sb.Append("echo '##OLD'; dumpsys activity 2>/dev/null | grep -E 'mFocusedActivity'; ");
 
@@ -1150,6 +1155,28 @@ namespace AdbLogExport
 
                 int d = ParseIntAfter(line, "mDisplayId=");
                 if (d >= 0) disp = d;
+
+                /* ##TOP 行格式：ACTIVITY pkg/.Act 4ae2a5 pid=3645 —— 单独解析 */
+                if (sec == "TOP")
+                {
+                    int ai = line.IndexOf("ACTIVITY ", StringComparison.Ordinal);
+                    if (ai >= 0)
+                    {
+                        string rest = line.Substring(ai + 9).Trim();
+                        int sp = rest.IndexOf(' ');
+                        if (sp > 0) rest = rest.Substring(0, sp);
+                        int sl = rest.IndexOf('/');
+                        string p2 = sl > 0 ? rest.Substring(0, sl) : rest;
+                        if (p2.IndexOf('.') > 0)
+                        {
+                            FgCand t = new FgCand();
+                            t.Pkg = p2; t.Display = disp; t.Raw = line;
+                            t.Tier = 6; t.Source = "activity top";
+                            list.Add(t);
+                        }
+                    }
+                    continue;
+                }
 
                 string pkg = ExtractPkg(line);
                 if (pkg.Length == 0) continue;

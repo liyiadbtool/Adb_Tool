@@ -153,11 +153,15 @@ namespace AdbLogExport
             {
                 client.NoDelay = true;
                 NetworkStream cs = client.GetStream();
-                cs.ReadTimeout = 30000;
+                /* 2026-11-30：读请求头只给 3 秒。原来 30 秒，
+                   PC 侧代理没起来时车机的连接会一直挂着，堆积在 adbd 的转发通道里，
+                   把 adb shell / adb devices 一起拖到超时。快速失败优先。 */
+                cs.ReadTimeout = 3000;
 
                 // ---- 读请求头（到空行为止）----
                 byte[] head = ReadHeader(cs);
                 if (head == null || head.Length == 0) return;
+                cs.ReadTimeout = 30000;      // 头部已到，后续转发恢复长超时
                 string text = Encoding.ASCII.GetString(head);
                 string firstLine = text.Split('\n')[0].Trim();
                 string[] parts = firstLine.Split(' ');

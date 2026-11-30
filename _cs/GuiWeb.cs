@@ -6702,6 +6702,29 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                 }
             }
 
+            /* 2026-11-30：写代理前先自连一次，确认 PC 侧代理真的在监听。
+               连不上还写代理 = 把车机所有 HTTP 怼进一个死端口，
+               连接会堆在 adbd 上把 adb 通道拖死（实测）。 */
+            bool probe = false;
+            try
+            {
+                using (System.Net.Sockets.TcpClient tc = new System.Net.Sockets.TcpClient())
+                {
+                    System.IAsyncResult ar = tc.BeginConnect("127.0.0.1", NetSim.Port, null, null);
+                    probe = ar.AsyncWaitHandle.WaitOne(1200, false) && tc.Connected;
+                    try { tc.EndConnect(ar); } catch { probe = false; }
+                }
+            }
+            catch { probe = false; }
+            if (!probe)
+            {
+                PushNetSimLog("本机代理端口 " + NetSim.Port + " 连不上（代理未启动或已崩溃），已取消配置");
+                PushNetSimLog("车机代理未写入，网络保持原状");
+                try { NetSim.Stop(); } catch { }
+                return;
+            }
+            PushNetSimLog("代理端口探活通过：" + NetSim.Port);
+
             string proxyHost = revOk ? "127.0.0.1" : ip;
             PushNetSimLog("代理将指向 " + proxyHost + ":" + NetSim.Port
                           + (revOk ? "（USB 反向隧道）" : "（局域网）"));
@@ -6761,7 +6784,11 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
 
         private void RunNetSimStop()
         {
-            NetSim.Stop();
+            /* 2026-11-30（实测 P0）：顺序错了会把 adb 拖死。
+               原来先 NetSim.Stop() 再清代理再撤 reverse —— 代理端口一关，
+               车机上还指着 127.0.0.1:P 的连接全部堆积在 adbd 的转发通道里，
+               结果是 adb shell / adb devices 一起超时（实测复现）。
+               正确顺序：先让设备不再指向隧道 → 等连接退出 → 关代理 → 撤隧道。 */
             Thread th = new Thread(new ThreadStart(delegate()
             {
                 string o = "", e = "";
@@ -6770,6 +6797,12 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                     App.ShellCall(App.CUR,
                         "settings delete global http_proxy; settings delete global global_http_proxy_host; "
                         + "settings delete global global_http_proxy_port", out o, out e);
+                    PushNetSimLog("已清除车机代理（三个键一起删）");
+
+                    // 等设备侧那批连接自然退出，再关代理/撤隧道；否则连接会怼在 adbd 上
+                    Thread.Sleep(1500);
+                    try { NetSim.Stop(); } catch { }
+
                     try
                     {
                         string ro2 = "", re2 = "";
@@ -6777,9 +6810,12 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                                     out ro2, out re2);
                     }
                     catch { }
-                    PushNetSimLog("已清除车机代理（三个键一起删）");
                 }
-                catch (Exception ex) { PushNetSimLog("清除代理失败：" + ex.Message); }
+                catch (Exception ex)
+                {
+                    PushNetSimLog("停止失败：" + ex.Message);
+                    try { NetSim.Stop(); } catch { }
+                }
             }));
             th.IsBackground = true;
             th.Start();
