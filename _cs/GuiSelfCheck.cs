@@ -57,8 +57,9 @@ namespace AdbLogExport.Gui
   P('fontUi',gv('--font-ui'));
   P('tabs',document.querySelectorAll('.tab').length);
   P('tabActive',document.querySelectorAll('.tab.active').length);
-  // A31（2026-11-19）：投屏页删除，页签清单 6 → 5
-  var ids=['quick','cmd','file','ui','text'],pn=0;
+  // 2026-12-01：页面清单对齐当前界面（原 quick/cmd/file/ui/text 是投屏页删除前的版本，
+  // 与后面的 Check 断言一起失配，导致自检长期红 2 项）
+  var ids=['quick','cmd','file','monkey','diag','agent'],pn=0;
   for(var i=0;i<ids.length;i++){ if(document.getElementById('page-'+ids[i])) pn++; }
   P('pages',pn);
   var seen={},dup=0,all=document.querySelectorAll('[id]');
@@ -144,10 +145,16 @@ namespace AdbLogExport.Gui
             Check("没有重复 id", dup == 0, "dup=" + dup);
 
             // ---- 结构 ----
-            Check("页签数量为 5", tabs == 5, "tabs=" + tabs);   // A31：投屏页已删除
+            /* 2026-12-01（内存排查顺带修）：这三条断言长期红着。
+               页面清单还停在 2026-11-19 的 quick/cmd/file/ui/text，
+               而界面后来变成了 quick/cmd/file/monkey/diag/agent 六个 ——
+               于是 pages 只数到 3、tabs 数到 6，两条永远失败；
+               tabSwitchable 也一直在 switchTab('ui'/'text') 这两个不存在的页签上空转。
+               自检长期红等于没有自检，这里一并对齐当前界面。 */
+            Check("页签数量为 6", tabs == 6, "tabs=" + tabs);
             Check("默认只有一个页签激活", active == 1, "active=" + active);
-            Check("五个页面容器都存在", pages == 5, "pages=" + pages);   // A31：投屏页删除
-            Check("五个页签都能切换（且互斥）", switchable == 5, "switchable=" + switchable + "/5");
+            Check("六个页面容器都存在", pages == 6, "pages=" + pages);
+            Check("六个页签都能切换（且互斥）", switchable == 6, "switchable=" + switchable + "/6");
             Check("指令卡片已渲染（>=20 张）", cards >= 20, "cards=" + cards);
             // A31：投屏页删除，六格断言随之下线（改为确认不再有 #cast-grid）
             Check("投屏页已删除（无 cast-grid）", cells == 0, "castCells=" + cells);

@@ -14456,6 +14456,12 @@ function switchTab(name){
   var pd = document.getElementById('page-diag');
   if(pd) pd.classList.toggle('active', name === 'diag');
   if(name === 'diag'){ try { diagOnEnter(); } catch(e){} }
+  /* 2026-12-01（内存排查中发现）：智能体页签漏了显隐切换。
+     .page 默认 display:none，只有 .page.active 才显示；而这里没有
+     page-agent 的分支 —— 点「智能体」会把其它页全部关掉，然后**整块空白**。
+     GUI 自检的"六个页签都能切换"就是靠这一条一直红着暴露出来的。 */
+  var pa = document.getElementById('page-agent');
+  if(pa) pa.classList.toggle('active', name === 'agent');
   // 旧的两个一级页容器已不存在（内容搬进 #fileview-ui / #fileview-text），
   // 保留这两行只为兼容可能存在的极早期代码路径；元素不存在时静默跳过。
   var pu = document.getElementById('page-ui');
