@@ -240,6 +240,7 @@ namespace AdbLogExport
         internal static string PEND_A = "";
         internal static bool PERF = false;        // 打印每条命令耗时
         internal static bool SELFTEST = false;
+        internal static bool NETSIMTEST = false;
         internal static bool VERBOSE = false;     // 打印实际下发的 adb 命令
         internal static bool INTERACTIVE = true;  // stdin 是否可交互（决定是否记历史）
         // 是否把命令追加进历史文件。与 INTERACTIVE 分开：GUI 没有 stdin，
@@ -293,6 +294,7 @@ namespace AdbLogExport
             LoadCmds();
             if (!ParseArgs(args)) return 2;
             if (SELFTEST) return SelfTest();
+            if (NETSIMTEST) return NetSim.RunProbe();   // 只跑代理本身，不碰设备
 
             try { INTERACTIVE = !Console.IsInputRedirected; }
             catch { INTERACTIVE = false; }
@@ -737,6 +739,26 @@ namespace AdbLogExport
                 if (string.Equals(a, "-perf", StringComparison.OrdinalIgnoreCase)) { PERF = true; continue; }
                 if (string.Equals(a, "-v", StringComparison.OrdinalIgnoreCase)) { VERBOSE = true; continue; }
                 if (string.Equals(a, "-selftest", StringComparison.OrdinalIgnoreCase)) { SELFTEST = true; continue; }
+                /* -netsimtest：只跑内置代理本身（不起 GUI、不碰车机），
+                   供 PC 侧 curl 直接打，量化限速/延迟/丢包是否真的生效。 */
+                if (string.Equals(a, "-netsimtest", StringComparison.OrdinalIgnoreCase))
+                {
+                    NETSIMTEST = true;
+                    if (i + 7 < args.Length)
+                    {
+                        NetSim.Port = ToInt(args[i + 1], 8888);
+                        NetSim.UpRateKbps = ToInt(args[i + 2], 0);
+                        NetSim.DownRateKbps = ToInt(args[i + 3], 0);
+                        NetSim.UpDelayMs = ToInt(args[i + 4], 0);
+                        NetSim.DownDelayMs = ToInt(args[i + 5], 0);
+                        NetSim.UpLossPct = ToInt(args[i + 6], 0);
+                        NetSim.DownLossPct = ToInt(args[i + 7], 0);
+                        if (i + 8 < args.Length) NetSim.ProbeSeconds = ToInt(args[i + 8], 20);
+                        i += 8;
+                    }
+                    else { Console.WriteLine("用法: -netsimtest <port> <upKbps> <downKbps> <upDelay> <downDelay> <upLoss> <downLoss> [秒]"); return false; }
+                    continue;
+                }
                 // 2026-11-20（P3）：-casttest / -castserve / -castprobe 随投屏通道一起删除
                 if (string.Equals(a, "-adb", StringComparison.OrdinalIgnoreCase))
                 {

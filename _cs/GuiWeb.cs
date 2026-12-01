@@ -6656,12 +6656,26 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             catch { }
         }
 
+        /* 2026-12-01（实测）：前端点"开始"时是**乐观**状态 —— 消息刚发出去就把
+           标签置成"运行中"。而 C# 侧只要 NetSim.Start 失败、reverse 失败且局域网
+           也不可达、或本机端口探活不过，都是直接 return，只留一条日志。
+           结果：日志写着"已取消配置"，面板却一直亮着"弱网代理运行中"。
+           现在失败必须回推 netsimstate(false)，让面板说实话。 */
+        private void PushNetSimState(bool on)
+        {
+            try
+            {
+                PushOnUi("{\"kind\":\"netsimstate\",\"on\":" + (on ? "true" : "false") + "}");
+            }
+            catch { }
+        }
+
         private void RunNetSimStart(int port, int upRate, int downRate,
                                     int upDelay, int downDelay, int upLoss, int downLoss)
         {
             NetSim.OnLog = delegate(string t) { PushNetSimLog(t); };
             bool ok = NetSim.Start(port, upRate, downRate, upDelay, downDelay, upLoss, downLoss);
-            if (!ok) return;
+            if (!ok) { PushNetSimState(false); return; }
 
             /* 2026-11-28：实测发现 USB 连接时 PC(10.41.x) 与车机(172.16/192.168.8)
                不同网段、ping 100% 丢包 —— 把代理指向本机 IP 等于把车机网络配断。
@@ -6672,12 +6686,19 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             try
             {
                 string ro = "", re = "";
-                int rc = App.AdbCall(new List<string> {
+                /* 2026-12-01（实测 P0）：这里必须是**静默**调用。
+                   App.AdbCall 会把自己登记到 RUNNING_SLOTS[slot]，而同一槽位
+                   的后台巡检（RunDeviceListJob 的 `adb devices`）起来时会把槽里
+                   那条进程直接 Kill —— reverse 正好在那一刻被杀掉，返回非 0
+                   但 stdout/stderr 全空。日志只剩一句"adb reverse 失败："，
+                   后面就退回局域网 IP、判定不可达、整条弱网直接放弃。
+                   静默调用不进槽位表，谁也杀不到它。 */
+                int rc = App.AdbCallQuiet(new List<string> {
                     "reverse", "tcp:" + NetSim.Port, "tcp:" + NetSim.Port }, out ro, out re);
                 revOk = (rc == 0);
                 PushNetSimLog(revOk
                     ? ("已建立 adb reverse：车机 127.0.0.1:" + NetSim.Port + " → 本机")
-                    : ("adb reverse 失败：" + ((ro ?? "") + (re ?? "")).Trim()));
+                    : ("adb reverse 失败(rc=" + rc + ")：" + ((ro ?? "") + (re ?? "")).Trim()));
             }
             catch (Exception ex) { PushNetSimLog("adb reverse 异常：" + ex.Message); }
 
@@ -6698,6 +6719,7 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                     PushNetSimLog("已停止弱网模拟，避免把车机网络配断。"
                                 + "请检查 USB 连接是否正常（本工具会自动建 reverse 隧道）");
                     try { NetSim.Stop(); } catch { }
+                    PushNetSimState(false);
                     return;
                 }
             }
@@ -6721,6 +6743,7 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                 PushNetSimLog("本机代理端口 " + NetSim.Port + " 连不上（代理未启动或已崩溃），已取消配置");
                 PushNetSimLog("车机代理未写入，网络保持原状");
                 try { NetSim.Stop(); } catch { }
+                PushNetSimState(false);
                 return;
             }
             PushNetSimLog("代理端口探活通过：" + NetSim.Port);
@@ -6738,16 +6761,61 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                     /* 2026-11-27：三个键一起写。
                        很多 ROM 的 App 读的是 global_http_proxy_host/port，
                        只写 http_proxy 会出现"配置完不生效" —— 正是用户反馈的现象。 */
-                    string tip = "settings put global http_proxy " + proxyHost + ":" + NetSim.Port + "; "
-                               + "settings put global global_http_proxy_host " + proxyHost + "; "
-                               + "settings put global global_http_proxy_port " + NetSim.Port;
-                    App.ShellCall(App.CUR, tip, out o, out e);
+                    /* 三次 settings put 合成一条命令执行，一旦被中途打断，
+                       后面的键就丢了（实测：只写进 http_proxy，另外两个还是 null）。
+                       分开调用还有一个好处：哪一条失败，日志里能精确指出来。 */
+                    string[] keys = new string[] {
+                        "settings put global http_proxy " + proxyHost + ":" + NetSim.Port,
+                        "settings put global global_http_proxy_host " + proxyHost,
+                        "settings put global global_http_proxy_port " + NetSim.Port
+                    };
+                    int rcW = 0;
+                    string eW = "";
+                    for (int k = 0; k < keys.Length; k++)
+                    {
+                        string ko = "", ke = "";
+                        int r1 = App.ShellCallQuiet(App.CUR, keys[k], out ko, out ke);
+                        if (r1 != 0)
+                        {
+                            rcW = r1;
+                            eW = (ke ?? "").Trim();
+                            PushNetSimLog("第 " + (k + 1) + " 个代理键写入失败(rc=" + r1 + " " + eW + ")：" + keys[k]);
+                        }
+                    }
 
-                    string back = "", back2 = "", back3 = "";
-                    App.ShellCall(App.CUR,
+                    string back = "";
+                    string eR = "";
+                    int rcR = App.ShellCallQuiet(App.CUR,
                         "settings get global http_proxy; settings get global global_http_proxy_host; "
-                        + "settings get global global_http_proxy_port", out back, out e);
-                    PushNetSimLog("已写代理三键：" + (back ?? "").Replace("\r\n", " / ").Trim());
+                        + "settings get global global_http_proxy_port", out back, out eR);
+                    /* 2026-12-01（实测）：回读必须校验"三个值都在、且就是刚写的那三个"。
+                       原来只把回读结果打出来，写失败时日志显示 "null / null /"，
+                       用户和我们都不知道配没配上，只能靠后面 curl 失败去猜。 */
+                    string got = (back ?? "").Replace("\r\n", "\n").Trim();
+                    string[] lines = got.Split('\n');
+                    bool wrote = rcW == 0 && lines.Length >= 3
+                                 && lines[0].Trim() == proxyHost + ":" + NetSim.Port
+                                 && lines[1].Trim() == proxyHost
+                                 && lines[2].Trim() == NetSim.Port.ToString();
+                    PushNetSimLog((wrote ? "已写代理三键：" : "代理三键**没写成功**：")
+                                  + got.Replace("\n", " / ")
+                                  + (rcW == 0 ? "" : "（写入 rc=" + rcW + " " + eW + "）")
+                                  + (rcR == 0 ? "" : "（回读 rc=" + rcR + " " + ((eR ?? "").Trim()) + "）"));
+                    if (!wrote)
+                    {
+                        PushNetSimLog("车机代理没配上，弱网不会生效 —— 已自动回滚，避免留下半套配置");
+                        try
+                        {
+                            App.ShellCallQuiet(App.CUR,
+                                "settings delete global http_proxy; settings delete global global_http_proxy_host; "
+                                + "settings delete global global_http_proxy_port", out o, out e);
+                            AdbCallTimeout(6000, new string[] { "reverse", "--remove", "tcp:" + NetSim.Port });
+                        }
+                        catch { }
+                        try { NetSim.Stop(); } catch { }
+                        PushNetSimState(false);
+                        return;
+                    }
 
                     /* 关键提示：改代理不会影响已经在跑的 App（它们只在启动时读一次）。 */
                     PushNetSimLog("提示：需重启目标应用（或重新发起请求）才生效；"
@@ -6782,39 +6850,85 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             }
         }
 
+        // 带硬超时的 adb 调用（弱网停止链路专用）。
+        // 不能用 App.AdbCall 的 30 秒默认值：通道一旦拥塞，停止流程会自己卡死，
+        // 用户看到的是"点了停止，整个工具没反应"。
+        private int _lastAdbRc = -999;
+        private bool AdbCallTimeout(int timeoutMs, string[] args)
+        {
+            try
+            {
+                List<string> argv = new List<string>();
+                for (int i = 0; i < args.Length; i++) argv.Add(args[i]);
+                string o = "", e = "";
+                bool to = false;
+                int rc = App.RunRaw(argv, timeoutMs, out o, out e, out to, true);
+                _lastAdbRc = to ? 124 : rc;
+                _lastAdbErr = (e ?? "").Trim();
+                return !to && rc == 0;
+            }
+            catch (Exception ex) { _lastAdbRc = -1; _lastAdbErr = ex.Message; return false; }
+        }
+        private string _lastAdbErr = "";
+
         private void RunNetSimStop()
         {
             /* 2026-11-30（实测 P0）：顺序错了会把 adb 拖死。
                原来先 NetSim.Stop() 再清代理再撤 reverse —— 代理端口一关，
                车机上还指着 127.0.0.1:P 的连接全部堆积在 adbd 的转发通道里，
                结果是 adb shell / adb devices 一起超时（实测复现）。
-               正确顺序：先让设备不再指向隧道 → 等连接退出 → 关代理 → 撤隧道。 */
+
+               2026-12-01（再次实测，仍未彻底）：改成"清键 → 等 1.5 秒 → 关代理 →
+               撤 reverse"后，停止仍然会留尾巴。现场复现：三键已清、8888 已关，
+               但 `adb reverse --list` 还挂着 UsbFfs tcp:8888；紧接着
+               `adb reverse --remove-all` 卡死，`adb devices` 也一起超时。
+               原因：撤 reverse 排在最后，且用的是 30 秒默认超时 —— 此时设备侧
+               还在疯狂重连，adb 的控制通道被占满，remove 根本排不上队。
+
+               现在的顺序：清键（不再新增代理请求）→ 关 PC 监听（设备侧重连立即失败）
+               → 撤 reverse（6 秒硬超时，绝不拖住流程）→ 等连接退场 → 彻底收尾。 */
             Thread th = new Thread(new ThreadStart(delegate()
             {
                 string o = "", e = "";
                 try
                 {
-                    App.ShellCall(App.CUR,
+                    App.ShellCallQuiet(App.CUR,
                         "settings delete global http_proxy; settings delete global global_http_proxy_host; "
                         + "settings delete global global_http_proxy_port", out o, out e);
-                    PushNetSimLog("已清除车机代理（三个键一起删）");
+                    /* 2026-12-01（实测）："已清除"这句话必须回读确认后才敢说。
+                       用户验收的就是"取消配置之后环境干净"，只发一条 delete 就宣布成功，
+                       一旦那条命令被杀/被 ROM 忽略，车机还挂着死代理，谁也看不出来。 */
+                    string chk = "", dummy = "";
+                    App.ShellCallQuiet(App.CUR,
+                        "settings get global http_proxy; settings get global global_http_proxy_host; "
+                        + "settings get global global_http_proxy_port", out chk, out dummy);
+                    string chkClean = (chk ?? "").Replace("\r\n", "\n").Trim();
+                    bool clean = chkClean.Replace("\n", "|").Replace("null", "").Replace("|", "").Trim().Length == 0;
+                    PushNetSimLog(clean
+                        ? "已清除车机代理（三个键已回读确认为 null）"
+                        : ("清除后仍有残留：" + chkClean.Replace("\n", " / ") + "（请重启车机或手工 settings delete）"));
 
-                    // 等设备侧那批连接自然退出，再关代理/撤隧道；否则连接会怼在 adbd 上
-                    Thread.Sleep(1500);
+                    // 先关 PC 端监听：adb server 转发过来的 OPEN 立刻失败，
+                    // 设备侧的重连会快速结束，控制通道才腾得出来。
+                    try { NetSim.StopListening(); } catch { }
+
+                    bool revGone = AdbCallTimeout(6000,
+                        new string[] { "reverse", "--remove", "tcp:" + NetSim.Port });
+                    PushNetSimLog(revGone
+                        ? "已撤销 adb reverse 隧道"
+                        : ("撤销 reverse 失败（rc=" + _lastAdbRc + " " + _lastAdbErr + "）"
+                           + " —— 已跳过，避免拖死 adb（可稍后按 :rr 清理）"));
+
+                    // 给已有连接一点时间退场，再关掉剩余连接
+                    Thread.Sleep(600);
                     try { NetSim.Stop(); } catch { }
-
-                    try
-                    {
-                        string ro2 = "", re2 = "";
-                        App.AdbCall(new List<string> { "reverse", "--remove", "tcp:" + NetSim.Port },
-                                    out ro2, out re2);
-                    }
-                    catch { }
+                    PushNetSimState(false);
                 }
                 catch (Exception ex)
                 {
                     PushNetSimLog("停止失败：" + ex.Message);
                     try { NetSim.Stop(); } catch { }
+                    PushNetSimState(false);
                 }
             }));
             th.IsBackground = true;

@@ -411,11 +411,23 @@ namespace AdbLogExport
                  : ((!string.IsNullOrEmpty(DEVID)) ? DEVID : "");
         }
 
+        /* quiet 参数（2026-12-01 实测 P0）：
+           AdbCallQuiet 原来只把 SILENT 置上（不闪等待指示），RunRaw 仍以
+           quiet=false 执行 —— 于是照样登记进 RUNNING_SLOTS[slot]。
+           同槽位的后台巡检（`adb devices`）一起来就把它 Kill 掉：
+           `settings put ...; settings put ...; settings put ...` 只写完第一条就被打断，
+           返回 -1、stderr 全空。现场表现就是"配了弱网但三键里只有一个是好的"。
+           后台维护类调用必须真的不进槽位表。 */
         internal static int AdbCall(List<string> argv, out string stdout, out string stderr)
+        {
+            return AdbCall(argv, out stdout, out stderr, false);
+        }
+
+        internal static int AdbCall(List<string> argv, out string stdout, out string stderr, bool quiet)
         {
             bool to = false;
             int ms = TimeoutFor(argv);
-            int rc = RunRaw(argv, ms, out stdout, out stderr, out to, false);
+            int rc = RunRaw(argv, ms, out stdout, out stderr, out to, quiet);
 
             /* 2026-11-24（A4）：管道命令的退出码不可信。
                `dumpsys package X | grep versionName` 里 grep 无匹配返回 1，
@@ -468,11 +480,13 @@ namespace AdbLogExport
         }
 
         // 静默调用：后台探测用，不显示等待指示，也不干扰当前行
+        /* 2026-12-01（实测）：必须把 quiet=true 一并传下去。
+           只置 SILENT 的话进程照样占槽位，会被同槽的后台巡检 Kill 掉。 */
         internal static int AdbCallQuiet(List<string> argv, out string stdout, out string stderr)
         {
             bool old = SILENT;
             SILENT = true;
-            try { return AdbCall(argv, out stdout, out stderr); }
+            try { return AdbCall(argv, out stdout, out stderr, true); }
             finally { SILENT = old; }
         }
 
@@ -696,6 +710,23 @@ namespace AdbLogExport
                 full = "cd '" + c + "' 2>/dev/null; " + cmd;
             }
             return AdbCall(new List<string> { "shell", full }, out stdout, out stderr);
+        }
+
+        /* 2026-12-01（实测 P0）：弱网用的是"后台自己发起的 adb 调用"。
+           走普通 ShellCall 会登记进 RUNNING_SLOTS[slot]，同槽位的后台巡检
+           （RunDeviceListJob 的 `adb devices`）一启动就把它 Kill 掉 ——
+           表现是 stdout/stderr 全空、rc 非 0：`settings put` 三键根本没写进去，
+           回读也只回了一半（"null / null /" 而不是三行）。
+           后台维护类调用一律走静默版：不进槽位表，互不残杀。 */
+        internal static int ShellCallQuiet(string cur, string cmd, out string stdout, out string stderr)
+        {
+            string full = cmd;
+            if (!string.IsNullOrEmpty(cur))
+            {
+                string c = cur.Replace("'", "'\\''");
+                full = "cd '" + c + "' 2>/dev/null; " + cmd;
+            }
+            return AdbCallQuiet(new List<string> { "shell", full }, out stdout, out stderr);
         }
 
         // shell 命令（流式模式）
