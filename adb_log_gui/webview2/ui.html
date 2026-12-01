@@ -8560,6 +8560,7 @@ function mkLog(text, cls){
   d.textContent = text;
   var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
   box.appendChild(d);
+  trimBox(box);                    // 上限见 MAX_PANEL_LINES（内存排查）
   if(atBottom) box.scrollTop = box.scrollHeight;
 }
 
@@ -9507,6 +9508,7 @@ function fbLog(text, cls){
   d.textContent = text;
   var atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 30;
   box.appendChild(d);
+  trimBox(box);                    // fastbot 会连跑几小时，必须封顶（内存排查）
   if(atBottom) box.scrollTop = box.scrollHeight;
 }
 
@@ -11723,8 +11725,11 @@ function appendLine(msg){
   // src=6：crash log 采集。先攒着，整批到达后统一解析（避免跨行截断）
   if(msg.src === 6){
     try {
-      if(msg.kind === 'line'){ (_mk._crashBuf = _mk._crashBuf || []).push(msg.text || ''); }
-      else if(msg.kind === 'lines'){ _mk._crashBuf = (_mk._crashBuf || []).concat((msg.items||[]).map(function(x){return x.text||x;})); }
+      if(msg.kind === 'line'){ _mk._crashBuf = accLine(_mk._crashBuf, msg.text); }
+      else if(msg.kind === 'lines'){
+        _mk._crashBuf = (_mk._crashBuf || []).concat((msg.items||[]).map(function(x){return x.text||x;}));
+        if(_mk._crashBuf.length > MAX_ACC_LINES) _mk._crashBuf.splice(0, _mk._crashBuf.length - MAX_ACC_LINES);
+      }
     } catch(e){}
     return;
   }
@@ -11746,19 +11751,19 @@ function appendLine(msg){
     return;
   }
   // src=36：ANR / 崩溃时的日志片段
-  if(msg.src === 36){ try { (_fb._dumpBuf = _fb._dumpBuf || []).push(msg.text || ''); } catch(e){} return; }
+  if(msg.src === 36){ try { _fb._dumpBuf = accLine(_fb._dumpBuf, msg.text); } catch(e){} return; }
   // src=35：CPU 快照（ANR / 崩溃时抓）
-  if(msg.src === 35){ try { (_fb._snapBuf = _fb._snapBuf || []).push(msg.text || ''); } catch(e){} return; }
+  if(msg.src === 35){ try { _fb._snapBuf = accLine(_fb._snapBuf, msg.text); } catch(e){} return; }
   // src=34：自动清理（force-stop / trim-caches）的输出，只记日志
   if(msg.src === 34){ try { fbLog('  ' + (msg.text||''), ''); } catch(e){} return; }
   // src=33：运行看门狗采样（内存 / 存储 / 进程）
   if(msg.src === 33){
-    try { (_fb._wdBuf = _fb._wdBuf || []).push(msg.text || ''); } catch(e){}
+    try { _fb._wdBuf = accLine(_fb._wdBuf, msg.text); } catch(e){}
     return;
   }
   // src=11：查设备 ABI（部署第一步）
   if(msg.src === 11){
-    try { (_fb._abiBuf = _fb._abiBuf || []).push(msg.text || ''); } catch(e){}
+    try { _fb._abiBuf = accLine(_fb._abiBuf, msg.text); } catch(e){}
     return;
   }
   // src=12：Fastbot 页列应用
@@ -11769,19 +11774,19 @@ function appendLine(msg){
   // src=13：Fastbot 运行输出（核心）
   if(msg.src === 13){ try { fbOnOut(msg.text || ''); } catch(e){} return; }
   // src=14：设备 crash-dump.log 内容
-  if(msg.src === 14){ try { (_fb._dumpBuf = _fb._dumpBuf || []).push(msg.text || ''); } catch(e){} return; }
+  if(msg.src === 14){ try { _fb._dumpBuf = accLine(_fb._dumpBuf, msg.text); } catch(e){} return; }
   // src=15：Fastbot 白名单的应用扫描（package:xxx）
-  if(msg.src === 15){ try { (_fb._scanBuf = _fb._scanBuf || []).push(msg.text || ''); } catch(e){} return; }
+  if(msg.src === 15){ try { _fb._scanBuf = accLine(_fb._scanBuf, msg.text); } catch(e){} return; }
   // src=16：Activity 黑名单文件 push 输出
   if(msg.src === 16){ try { fbLog('  ' + (msg.text||''), ''); } catch(e){} return; }
   // 2026-11-30：src=21 —— 网络模拟的"下发 + 回读"，只进缓冲，不刷终端
   if(msg.src === 21){
-    try { (_nsBuf = _nsBuf || []).push(msg.text || ''); } catch(e){}
+    try { _nsBuf = accLine(_nsBuf, msg.text); } catch(e){}
     return;
   }
   // src=20：诊断页 —— 连通性采集（AUTH=/DEVSTATE=/MODEL=/ABI=/SDK=）
   if(msg.src === 20){
-    try { (_diag._linkBuf = _diag._linkBuf || []).push(msg.text || ''); } catch(e){}
+    try { _diag._linkBuf = accLine(_diag._linkBuf, msg.text); } catch(e){}
     return;
   }
   appendLog(msg);
@@ -11874,6 +11879,47 @@ function trimLog(box){
   }
 }
 
+/* ---------------------------------------------------------------------------
+   通用输出区行数上限（2026-12-01 内存排查）
+
+   排查背景：同事反馈"工具开着开着内存就满了"。除了 C# 侧累积输出这个大头，
+   前端还有四处 DOM 容器**完全没有上限**，每来一行就 append 一个 div：
+     · mk-out        —— monkey 运行日志（monkey 一次跑 30 分钟）
+     · fastbot-out   —— fastbot 日志（一次跑几小时）
+     · 指令输出右栏   —— 每条指令的全部输出
+     · apk-out       —— APK 安装/查询输出
+   跑上几小时后单个区域就是几万个节点，渲染进程内存跟着涨，滚动也会卡。
+
+   trimLog 是给终端页用的（它要插一条常驻提示，且节点结构是 .ln）。
+   这几个区域各有自己的空态/分组结构，插提示会串样式，所以单独用一个
+   只删不加的版本：稳态下每次 append 最多删 1 个节点，O(1)。
+   --------------------------------------------------------------------------- */
+var MAX_PANEL_LINES = 3000;
+function trimBox(box, max){
+  if(!box) return;
+  if(!max) max = MAX_PANEL_LINES;
+  var over = box.childElementCount - max;
+  if(over <= 0) return;
+  for(var i = 0; i < over; i++){
+    var f = box.firstElementChild;
+    if(!f) break;
+    box.removeChild(f);
+  }
+}
+
+/* 分批累积数组的兜底上限（2026-12-01 内存排查）。
+   这些缓冲（crash 片段 / 各类 dump / 诊断链路 / 弱网回读）本来是"命令结束就清空"，
+   但命令被杀、设备掉线、C# 侧抛异常时 end 分支可能永远不来 ——
+   那样缓冲就只增不减。留最后 2 万行：解析类用途远用不到这么多，
+   真到了这个量级也说明命令早就该被掐了。 */
+var MAX_ACC_LINES = 20000;
+function accLine(arr, text){
+  if(!arr) arr = [];
+  arr.push(text || '');
+  if(arr.length > MAX_ACC_LINES) arr.splice(0, arr.length - MAX_ACC_LINES);
+  return arr;
+}
+
 function appendLog(msg){
   var box = appendLogItem(msg);
   flushLogBox(box, msg.slot || 0);
@@ -11954,6 +12000,7 @@ function appendOutItem(msg){
   d.textContent = msg.text;
   if(_curOutEl.__stick === undefined) _curOutEl.__stick = nearBottom(_curOutEl);
   _curOutEl.appendChild(d);
+  trimBox(_curOutEl);              // 单条指令刷几十万行时封顶（内存排查）
   // 【2026-11-13】不自动展开：输出区只由用户主动打开。
   // 否则"默认收起"等于没做 —— 任何一条有输出的命令都会把它弹开。
   return _curOutEl;
@@ -12023,7 +12070,7 @@ function appendLines(items){
       apkItems.push(it);
     } else if (it.src === 20){
       /* 诊断页连通性（src=20）：只收进缓冲区，不渲染到终端。 */
-      try { (_diag._linkBuf = _diag._linkBuf || []).push(it.text || ''); } catch(e){}
+      try { _diag._linkBuf = accLine(_diag._linkBuf, it.text); } catch(e){}
     } else if (it.src === 0 || it.src === undefined){
       /* ★ 2026-11-23（第 20 批 D1）：**白名单**。
          只有 src=0（终端输入框自己敲的命令）才进终端页。
@@ -18078,6 +18125,7 @@ function appendApkOut(msg){
   d.className = (msg.level === 1) ? 'o-ok' : (msg.level === 2 ? 'o-err' : (msg.level === 4 ? 'o-faint' : 'o-dim'));
   d.textContent = msg.text;
   _apkCurBody.appendChild(d);
+  trimBox(_apkCurBody);            // APK 批量输出封顶（内存排查）
   if(stick) box.scrollTop = box.scrollHeight;
 }
 

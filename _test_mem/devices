@@ -1,0 +1,6 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""假 `adb devices`：让工具以为有一台设备在线。序列号刻意取成 run_big，
+   这样 `adb -s run_big shell ...` 经过 python.exe 时会去执行同名脚本。"""
+import sys
+sys.stdout.write("List of devices attached\nrun_big\tdevice\n")

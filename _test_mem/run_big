@@ -1,0 +1,51 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+假 adb 脚本（无 .py 后缀 —— python.exe 冒充 adb 时，argv 里第一个非选项
+参数会被当作脚本路径来执行，靠这个把任意参数伪装成 adb 子命令）。
+
+只有命令里出现 logcat 时才猛刷 FAKE_LINES 行；其它 shell 调用一律回一小段，
+免得工具启动时的 InitEnv 把测试数据搅浑。
+"""
+import os
+import sys
+
+args = sys.argv[1:]
+joined = " ".join(args).lower()
+
+# 设备信息类命令给一个像样的假回复，避免初始化阶段把设备判成异常
+if "getprop" in joined:
+    print("[ro.product.model]: [FakeCar]")
+    print("[ro.build.version.release]: [12]")
+    sys.exit(0)
+
+if "logcat" not in joined:
+    print("ok")
+    sys.exit(0)
+
+try:
+    lines = int(os.environ.get("FAKE_LINES", "400000"))
+except ValueError:
+    lines = 400000
+try:
+    line_len = int(os.environ.get("FAKE_LINELEN", "96"))
+except ValueError:
+    line_len = 96
+
+tail = "".join(chr(ord("a") + (i % 26)) for i in range(line_len))
+head = "12-01 16:00:00.123  1234  1250 I ActivityManager: "
+
+out = sys.stdout
+chunk = []
+CHUNK = 400
+try:
+    for _ in range(lines):
+        chunk.append(head + tail)
+        if len(chunk) >= CHUNK:
+            out.write("\n".join(chunk) + "\n")
+            chunk = []
+    if chunk:
+        out.write("\n".join(chunk) + "\n")
+    out.flush()
+except (BrokenPipeError, OSError):
+    pass

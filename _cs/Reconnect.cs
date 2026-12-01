@@ -569,8 +569,13 @@ namespace AdbLogExport
                 if (pid <= 0) return "";
                 try
                 {
-                    Process p = Process.GetProcessById(pid);
-                    return p.ProcessName + ".exe";
+                    // 2026-12-01（内存排查）：Process 实现了 IDisposable，持有进程句柄，
+                    // 不 Dispose 就要等 GC 收 —— 诊断页是周期刷新的，这里每轮都会漏
+                    // 一批句柄直到下次 GC。句柄数实测没失控，但该还的要当场还。
+                    using (Process p = Process.GetProcessById(pid))
+                    {
+                        return p.ProcessName + ".exe";
+                    }
                 }
                 catch { return ""; }
             }
@@ -583,8 +588,10 @@ namespace AdbLogExport
                 if (pid <= 0) return "";
                 try
                 {
-                    Process p = Process.GetProcessById(pid);
-                    return p.MainModule.FileName;
+                    using (Process p = Process.GetProcessById(pid))
+                    {
+                        return p.MainModule.FileName;
+                    }
                 }
                 catch { return ""; }
             }

@@ -1,0 +1,37 @@
+#!/usr/bin/env python
+# -*- coding: utf-8 -*-
+"""
+假 adb 的"脚本"：adb_Tool 会以 `shell "<cmd>"` 调用 adb，
+用 python.exe 冒充 adb 时，python 会把 argv[1] 当成脚本文件名来执行
+（python 不要求脚本有 .py 后缀），于是这个文件就被当成 `shell` 命令跑了。
+
+按环境变量 FAKE_LINES 猛刷 stdout，用来量化 RunRaw / AdbCallStream
+把输出无上限累积进 StringBuilder 的代价。
+"""
+import os
+import sys
+
+try:
+    lines = int(os.environ.get("FAKE_LINES", "400000"))
+except ValueError:
+    lines = 400000
+line_len = int(os.environ.get("FAKE_LINELEN", "96"))
+
+tail = "".join(chr(ord("a") + (i % 26)) for i in range(line_len))
+head = "12-01 16:00:00.123  1234  1250 I ActivityManager: "
+
+out = sys.stdout
+chunk = []
+CHUNK = 400
+try:
+    for i in range(lines):
+        chunk.append(head + tail)
+        if len(chunk) >= CHUNK:
+            out.write("\n".join(chunk) + "\n")
+            chunk = []
+    if chunk:
+        out.write("\n".join(chunk) + "\n")
+    out.flush()
+except (BrokenPipeError, OSError):
+    # 下游（head 之类）提前关管道，属正常，别刷栈
+    pass

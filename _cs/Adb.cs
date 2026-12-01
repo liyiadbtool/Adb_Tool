@@ -209,6 +209,98 @@ namespace AdbLogExport
         private static int TIMEOUT_STREAK = 0;   // 连续超时计数（B6 自愈）
         internal static DateTime LAST_OK_TS = DateTime.MinValue;   // 最近一次 adb 成功时间（用于跳过探测）
 
+        /* =========================================================================
+         *  2026-12-01（内存泄漏 P0）：输出累积必须**有上限**。
+         *
+         *  现场：同事用工具把机器内存打满了。复现与归因（不接设备也能测）：
+         *    adb_Tool.exe -adb <假adb>  跑 `logcat -v time`
+         *      5 万行  → 峰值 WorkingSet  88.9 MB
+         *      40 万行 → 峰值 WorkingSet 496.6 MB   ← 严格线性，没有天花板
+         *  换算下来约 1.2 KB / 行。原因是同一行文本在内存里同时存在四份：
+         *    · DataReceived 事件给的 ev.Data 字符串（逐行）
+         *    · so.AppendLine 攒进 StringBuilder（UTF-16，字符占 2 字节）
+         *    · so.ToString() 的整串副本
+         *    · combined = so + se 再拼一次
+         *
+         *  真机车机上 logcat 一秒两三千行是常态，`logcat -v time` 又走
+         *  AdbCallStream —— 那条路径是 `p.WaitForExit()` **无超时**：
+         *  用户开着实时日志放着不管，内存就一直涨到爆。这正是"被打满"的来源。
+         *
+         *  修法不是加超时（实时日志本来就要一直开着），而是**只留头尾**：
+         *    · 开头一段 —— 用来给解析类命令（ls / getprop / settings get /
+         *      dumpsys 过滤）取数据，这些输出都在 MB 以下，一个字都不丢；
+         *    · 结尾一段 —— 报错原因都在末尾，诊断全靠它；
+         *    · 中间只累计行数与字节数，供"共 N 行"和截断提示使用。
+         *  上限 8 MB/流：任何真实需要完整解析的输出都远低于它，
+         *  而日志类输出无论跑多久，占用都封顶在 8 MB。
+         * ========================================================================= */
+        internal sealed class OutCap
+        {
+            /* 上限取 4 MB / 1 MB 的理由：真正需要**整段解析**的输出都很小 ——
+               getprop(约 20 KB)、pm list packages(约 50 KB)、dumpsys meminfo(约 50 KB)、
+               dumpsys activity(约 500 KB)、大目录 ls(约 200 KB)。
+               4 MB 头部相当于 3 万行 ls 以上，留了将近 10 倍余量；
+               再大就一定是日志流，只需要头尾。 */
+            private const int HEAD_MAX = 4 * 1024 * 1024;   // 头部最多留 4 MB
+            private const int TAIL_KEEP = 1 * 1024 * 1024;  // 尾部稳定保留 1 MB
+
+            private readonly StringBuilder _head = new StringBuilder();
+            private StringBuilder _tail;                    // 惰性创建：小输出用不到
+            private long _chars;                            // 累计字符数（含已丢的）
+            private long _lines;                            // 累计行数
+
+            internal long Lines { get { return _lines; } }
+
+            // 是否真的丢了内容
+            internal bool Truncated
+            {
+                get { return _chars > HEAD_MAX + (long)TAIL_KEEP * 2; }
+            }
+
+            internal void AppendLine(string s)
+            {
+                if (s == null) s = "";
+                _lines++;
+                _chars += (long)s.Length + 1;   // +1 是换行
+
+                int room = HEAD_MAX - _head.Length;
+                if (room > 0)
+                {
+                    // 头部还没满：整行进头部（多余部分溢到尾部）
+                    if (s.Length <= room) { _head.Append(s).Append('\n'); return; }
+                    _head.Append(s, 0, room).Append('\n');
+                    s = s.Substring(room);
+                }
+
+                if (_tail == null) _tail = new StringBuilder(Math.Min(TAIL_KEEP, 64 * 1024));
+                _tail.Append(s).Append('\n');
+
+                /* 尾部超过 2 倍预算才裁一次，裁到预算为止。
+                   每裁掉 2 MB 才掷一次 memcpy，摊下来可以忽略。 */
+                if (_tail.Length > TAIL_KEEP * 2)
+                    _tail.Remove(0, _tail.Length - TAIL_KEEP);
+            }
+
+            internal string GetText()
+            {
+                if (_tail == null) return _head.ToString();
+
+                StringBuilder sb = new StringBuilder(_head.Length + _tail.Length + 128);
+                sb.Append(_head);
+                if (Truncated)
+                {
+                    long kept = _head.Length + _tail.Length;
+                    sb.Append("\n... 输出过大，中间省略约 ")
+                      .Append((_chars - kept) / 1024)
+                      .Append(" KB（共 ")
+                      .Append(_lines)
+                      .Append(" 行，已保留开头与结尾）...\n");
+                }
+                sb.Append(_tail);
+                return sb.ToString();
+            }
+        }
+
         // 统一执行入口：异步读两个流，避免"先读 stdout 再读 stderr"的管道死锁
         // （子进程 stderr 写满 4K 而我们正阻塞在 stdout 上时就死锁）。
         // quiet=true 时不碰控制台（等待指示、当前行），专供后台线程使用。
@@ -222,8 +314,8 @@ namespace AdbLogExport
             ProcessStartInfo psi = BuildPsi(argv);
             if (psi == null) { stderr = "无法构造命令行"; return 9009; }
 
-            StringBuilder so = new StringBuilder();
-            StringBuilder se = new StringBuilder();
+            OutCap so = new OutCap();      // 有界累积，见 OutCap 的注释
+            OutCap se = new OutCap();
             object lk2 = new object();
             int slot = CurSlotSafe();   // 调用发生在 worker 线程，这里取到的才是真实槽位
 
@@ -299,8 +391,8 @@ namespace AdbLogExport
 
                     lock (lk2)
                     {
-                        stdout = so.ToString();
-                        stderr = se.ToString();
+                        stdout = so.GetText();
+                        stderr = se.GetText();
                     }
 
                     if (timedOut) return 124;
@@ -546,10 +638,9 @@ namespace AdbLogExport
             ProcessStartInfo psi = BuildPsi(argv);
             if (psi == null) return 9009;
 
-            StringBuilder so = new StringBuilder();
-            StringBuilder se = new StringBuilder();
+            OutCap so = new OutCap();     // 有界累积：实时日志跑多久都封顶 8 MB/流
+            OutCap se = new OutCap();
             object lk = new object();
-            int lines = 0;
             int slot = CurSlotSafe();   // worker 线程上的真实槽位（回调线程读不到 CUR_SLOT）
 
             using (Process p = new Process())
@@ -565,7 +656,7 @@ namespace AdbLogExport
                     MarkSlot(slot);
                     try { Console.WriteLine(ev.Data); } catch { }
                     finally { MarkSlot(-1); }
-                    lock (lk) { so.AppendLine(ev.Data); lines++; }                });
+                    lock (lk) { so.AppendLine(ev.Data); }                });
 
                 p.ErrorDataReceived += new DataReceivedEventHandler(delegate(object sender, DataReceivedEventArgs ev)
                 {
@@ -574,7 +665,7 @@ namespace AdbLogExport
                     MarkSlot(slot);
                     try { Console.Error.WriteLine(ev.Data); } catch { }
                     finally { MarkSlot(-1); }
-                    lock (lk) { se.AppendLine(ev.Data); lines++; }
+                    lock (lk) { se.AppendLine(ev.Data); }
                 });
 
                 try { p.Start(); }
@@ -602,12 +693,15 @@ namespace AdbLogExport
 
                     lock (lk)
                     {
-                        combined = so.ToString() + "\n" + se.ToString();
+                        combined = so.GetText() + "\n" + se.GetText();
+                        int lines = (int)Math.Min(int.MaxValue, so.Lines + se.Lines);
                         // 长输出补个止点：让用户知道"输出完了"而不是"还在刷"
                         if (lines > 20)
                         {
+                            bool cut = so.Truncated || se.Truncated;
                             UseDim();
-                            Console.WriteLine("  \u00B7 共 " + lines + " 行 \u00B7 " + FmtDur(sw.ElapsedMilliseconds));
+                            Console.WriteLine("  \u00B7 共 " + lines + " 行 \u00B7 " + FmtDur(sw.ElapsedMilliseconds)
+                                + (cut ? " \u00B7 输出过大，仅保留开头与结尾（未截断的已在屏幕上滚过）" : ""));
                             UseDefault();
                         }
                     }
