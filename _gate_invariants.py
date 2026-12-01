@@ -554,6 +554,16 @@ A41_REMOVED = {
     "ids": set(["set-glass-a", "set-glass-a-val"]),
 }
 
+# A42（2026-12-01，用户反馈）：H5 管理「添加的分组不能重命名」。
+#   新增 —— 分组头多一个「改名」按钮（h5RenameGroup）；弹窗标题要能切
+#           「添加分组 / 重命名分组」，所以原来的匿名 <span> 给了 id（h5g-title）。
+#   没有新增 kind：改名全程只在 localStorage 里改，不跟 C# 通信。
+A42_ADDS = {
+    "kinds": set(),
+    "onclicks": set(["h5RenameGroup"]),
+    "ids": set(["h5g-title"]),
+}
+
 
 # 经批准删除：设置面板底部两个按钮（需求 11「设置底部的关闭应用和完成按钮去除」）。
 # 关闭仍可用右上角 × 或 Esc；「关闭应用」入口移进关于弹层，避免误触。
@@ -596,7 +606,8 @@ for k in ("kinds", "onclicks", "ids"):
              and x not in A37_ADDS[k]
              and x not in A38_ADDS[k]
              and x not in A39_ADDS[k]
-             and x not in A41_ADDS[k]]
+             and x not in A41_ADDS[k]
+             and x not in A42_ADDS[k]]
     bad_rm = [x for x in removed if x not in A12_REMOVED[k]
               and x not in A18_REMOVED[k] and x not in A31_REMOVED[k]
               and x not in A33_REMOVED[k] and x not in A35_REMOVED[k]

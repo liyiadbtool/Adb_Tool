@@ -7663,7 +7663,9 @@ body[data-navlabels="0"] .filenav-item.active::after{
 <div class="h5g-mask" id="h5g-mask" style="display:none;" onclick="h5AddGroupMask(event)">
   <div class="h5g-box">
     <div class="h5g-head">
-      <span>添加分组</span>
+      <!-- 2026-12-01（第 26 批）：标题由 JS 切换「添加分组 / 重命名分组」，
+           所以给它一个 id；文案兜底先写「添加分组」。 -->
+      <span id="h5g-title">添加分组</span>
       <button class="x" onclick="h5AddGroupClose()" title="关闭">×</button>
     </div>
     <div class="h5g-body">
@@ -14075,6 +14077,10 @@ var H5_KEY = 'h5_links_v1';
 var _h5 = {
   groups: [],      // [{id, name, items:[{id,name,url}]}]
   adding: '',      // 正在"添加条目"的分组 id
+  // 2026-12-01（第 26 批）：分组重命名。
+  //   非空 = 「改名弹窗」当前在改哪个分组；空 = 弹窗处于「新建分组」模式。
+  //   复用同一个自绘弹窗（#h5g-mask），只切换标题与提交分支 —— 不另起一套 DOM。
+  editGid: '',
   inited: false
 };
 
@@ -14185,6 +14191,10 @@ function h5Render(){
           +   '<span class="h5-gcount">' + (g.items || []).length + '</span>'
           +   '<div class="spacer"></div>'
           +   '<button class="h5-gact" onclick="h5StartAdd(\'' + gid + '\')">+ 添加</button>'
+          // 2026-12-01（第 26 批）：分组名此前只能新建时写死，建完就改不了。
+          //   组名本来的 onclick 被「折叠/展开」占用，不能再挂改名，所以单开一个按钮。
+          +   '<button class="h5-gact" onclick="h5RenameGroup(\'' + gid + '\')" '
+          +     'title="重命名分组">改名</button>'
           +   '<button class="h5-gact h5-gact--del" onclick="h5DelGroup(\'' + gid + '\')" title="删除分组">×</button>'
           + '</div>';
 
@@ -14247,16 +14257,49 @@ function h5AddGroup(){
   var mask = document.getElementById('h5g-mask');
   var inp  = document.getElementById('h5g-name');
   var err  = document.getElementById('h5g-err');
+  var ttl  = document.getElementById('h5g-title');
   if (!mask) return;
-  if (inp) inp.value = '';
+  _h5.editGid = '';                                    // 新建模式：清掉可能的改名目标
+  if (ttl) ttl.textContent = '添加分组';
+  if (inp){
+    inp.value = '';
+    inp.placeholder = '如：监控 / 文档 / 研发平台';
+  }
   if (err) err.textContent = '';
   mask.style.display = 'flex';
   if (inp) setTimeout(function(){ try { inp.focus(); } catch(e){} }, 30);
 }
 
+/* 2026-12-01（第 26 批）：重命名分组。
+   没有另开弹窗 —— 复用「添加分组」那一个（同一套遮罩/卡片/输入框），
+   只把标题换成「重命名分组」、输入框预填旧名并全选，提交时走改名分支。
+   好处：非空校验、同名去重、Esc/Enter/点遮罩关闭、三主题适配全都白捡。 */
+function h5RenameGroup(gid){
+  var g = h5FindGroup(gid);
+  if (!g) return;
+  var mask = document.getElementById('h5g-mask');
+  var inp  = document.getElementById('h5g-name');
+  var err  = document.getElementById('h5g-err');
+  var ttl  = document.getElementById('h5g-title');
+  if (!mask) return;
+  _h5.editGid = gid;
+  if (ttl) ttl.textContent = '重命名分组';
+  if (inp){
+    inp.value = g.name || '';
+    inp.placeholder = '输入新的分组名';
+  }
+  if (err) err.textContent = '';
+  mask.style.display = 'flex';
+  // 全选旧名：用户想整个换掉就是直接打字，想微调就点一下定位 —— 两种都不碍事
+  if (inp) setTimeout(function(){
+    try { inp.focus(); inp.select(); } catch(e){}
+  }, 30);
+}
+
 function h5AddGroupClose(){
   var mask = document.getElementById('h5g-mask');
   if (mask) mask.style.display = 'none';
+  _h5.editGid = '';                                    // 关掉就退出改名模式，别残留到下次「添加分组」
 }
 
 /* 点遮罩空白处关闭（点卡片内部不关）—— 独立函数而不是内联 if，
@@ -14274,15 +14317,32 @@ function h5AddGroupCommit(){
   var inp = document.getElementById('h5g-name');
   var err = document.getElementById('h5g-err');
   var name = String((inp || {}).value || '').trim();
+  var editing = _h5.editGid || '';
 
   if (!name){ if (err) err.textContent = '分组名不能为空'; if (inp) try{ inp.focus(); }catch(e){} return; }
   for (var i = 0; i < _h5.groups.length; i++){
+    if (_h5.groups[i].id === editing) continue;         // 改名时跳过自己，否则"改成原名"会被当成重名
     if (_h5.groups[i].name === name){
       if (err) err.textContent = '已有同名分组';
       return;
     }
   }
 
+  // ---- 改名分支 ----
+  if (editing){
+    var g = h5FindGroup(editing);
+    if (!g){ h5AddGroupClose(); return; }               // 弹窗开着时分组被别处删了，直接收摊
+    var old = g.name;
+    if (old === name){ h5AddGroupClose(); h5Render(); return; }   // 名字没动，关掉即可，不弹 toast 干扰
+    g.name = name;
+    h5Persist();
+    h5AddGroupClose();
+    h5Render();
+    toast('分组已重命名：' + old + ' → ' + name, 'ok');
+    return;
+  }
+
+  // ---- 新建分支 ----
   _h5.groups.push({ id: h5Uid(), name: name, items: [] });
   h5Persist();
   h5AddGroupClose();

@@ -1194,6 +1194,108 @@ BEHAVIOR = r"""
       probe.parentNode.removeChild(probe);
       qprobe.parentNode.removeChild(qprobe);
 
+      /* ---------- H26（2026-12-01）：H5 分组重命名 ----------
+         用户原话：「H5管理添加的分组不能重命名，要增加下重命名功能」。
+         全程用真实 DOM 点击驱动（点按钮 → 读弹窗 → 改值 → 提交），不直接
+         给内部状态赋值：要证明的是"按钮点得到 + 标题切得对 + 改名写回并重
+         渲染"，而不是"函数能被调用"。 */
+      (function(){
+        try{
+          var gm = document.getElementById('h5g-mask');
+          var gt = document.getElementById('h5g-title');
+          var gn = document.getElementById('h5g-name');
+          var ge = document.getElementById('h5g-err');
+          h5AddGroupClose();
+
+          _h5.groups = [
+            { id:'g1', name:'监控', items:[{id:'i1', name:'看板', url:'http://a'}] },
+            { id:'g2', name:'文档', items:[] }
+          ];
+          h5Render();
+
+          // 找第一个分组头里的「改名」按钮（真实 DOM，不靠函数名假设）
+          var head = document.querySelector('.h5-group .h5-ghead');
+          var rb = null;
+          if (head){
+            var bs = head.querySelectorAll('.h5-gact');
+            for (var bi = 0; bi < bs.length; bi++){
+              if ((bs[bi].textContent || '').trim() === '改名') rb = bs[bi];
+            }
+          }
+          ok('H26 分组头有「改名」按钮', !!rb);
+          ok('H26 改名按钮绑的是 h5RenameGroup',
+             !!rb && (rb.getAttribute('onclick') || '').indexOf('h5RenameGroup') >= 0,
+             rb ? rb.getAttribute('onclick') : '无按钮');
+
+          if (rb) rb.click();
+          ok('H26 点改名后弹窗打开', gm.style.display === 'flex', gm.style.display);
+          ok('H26 弹窗标题切成「重命名分组」', (gt.textContent || '') === '重命名分组', gt.textContent);
+          ok('H26 输入框预填旧名', gn.value === '监控', gn.value);
+          ok('H26 进入改名模式（editGid=g1）', _h5.editGid === 'g1', _h5.editGid);
+
+          gn.value = '监控中心';
+          h5AddGroupCommit();
+          ok('H26 改名写回数据', _h5.groups[0].name === '监控中心', _h5.groups[0].name);
+          ok('H26 改名不改 id（折叠状态跟着走）', _h5.groups[0].id === 'g1', _h5.groups[0].id);
+          ok('H26 改名不动组内条目', (_h5.groups[0].items || []).length === 1);
+          ok('H26 改名不新增分组', _h5.groups.length === 2, _h5.groups.length);
+          ok('H26 提交后弹窗关闭', gm.style.display === 'none', gm.style.display);
+          ok('H26 提交后退出改名模式', _h5.editGid === '', _h5.editGid);
+          ok('H26 界面已重渲染出新名',
+             (document.querySelector('.h5-gname') || {}).textContent === '监控中心',
+             (document.querySelector('.h5-gname') || {}).textContent);
+
+          // 三条校验：空名 / 与其它分组重名 / 改回原名（后者不算重名）
+          h5RenameGroup('g1');
+          gn.value = '   ';
+          h5AddGroupCommit();
+          ok('H26 空名被拦住', _h5.groups[0].name === '监控中心' && gm.style.display === 'flex');
+          ok('H26 空名有提示', (ge.textContent || '') === '分组名不能为空', ge.textContent);
+
+          gn.value = '文档';
+          h5AddGroupCommit();
+          ok('H26 改成其它分组的名被拦住', _h5.groups[0].name === '监控中心', _h5.groups[0].name);
+          ok('H26 重名有提示', (ge.textContent || '') === '已有同名分组', ge.textContent);
+
+          h5AddGroupClose();
+          h5RenameGroup('g1');
+          gn.value = '监控中心';
+          h5AddGroupCommit();
+          ok('H26 改回原名不算重名（直接关闭）',
+             gm.style.display === 'none' && _h5.groups[0].name === '监控中心', gm.style.display);
+
+          // 取消（点 ×/遮罩/Esc 都走同一个关闭函数）不改名
+          h5RenameGroup('g2');
+          gn.value = '不该生效';
+          h5AddGroupClose();
+          ok('H26 取消不改名', _h5.groups[1].name === '文档' && _h5.editGid === '', _h5.groups[1].name);
+
+          // 组名是用户输入，渲染必须转义（h5Render 走 mkEsc）
+          h5RenameGroup('g1');
+          gn.value = 'A<b>&"C"';
+          h5AddGroupCommit();
+          var gnameEl = document.querySelector('.h5-gname');
+          ok('H26 改名后特殊字符被转义',
+             !!gnameEl && gnameEl.querySelector('b') === null && gnameEl.textContent === 'A<b>&"C"',
+             gnameEl ? gnameEl.textContent : '无');
+
+          // 回归：同一个弹窗的「添加分组」没被改名模式污染
+          h5AddGroup();
+          ok('H26 点添加分组时标题回到「添加分组」', (gt.textContent || '') === '添加分组', gt.textContent);
+          ok('H26 添加分组时输入框是空的', gn.value === '', gn.value);
+          ok('H26 添加分组不在改名模式', _h5.editGid === '', _h5.editGid);
+          gn.value = '新分组';
+          h5AddGroupCommit();
+          ok('H26 添加分组仍正常工作',
+             _h5.groups.length === 3 && _h5.groups[2].name === '新分组',
+             _h5.groups.length + '/' + (_h5.groups[2] || {}).name);
+
+          // 收尾：测试数据不落进 localStorage，免得影响后面解析存档的用例
+          try { localStorage.removeItem(H5_KEY); } catch(e0){}
+          _h5.groups = []; h5Render();
+        }catch(e){ ok('H26 分组重命名套件未抛异常', false, String(e)); }
+      })();
+
     }catch(e){
 
       R.push('FAIL | 测试脚本异常 | ' + e.message + ' @ ' + (e.stack||'').split('\n')[1]);
