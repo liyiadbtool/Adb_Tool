@@ -48,9 +48,16 @@ def sample(pid):
 
 
 def main():
-    cmd = sys.argv[1:]
+    argv = sys.argv[1:]
+    kill_after = 0.0
+    if "--kill-after" in argv:
+        i = argv.index("--kill-after")
+        kill_after = float(argv[i + 1])
+        del argv[i:i + 2]
+
+    cmd = argv
     if not cmd:
-        print("usage: memprobe.py <cmd...>")
+        print("usage: memprobe.py [--kill-after 秒] <cmd...>")
         return 2
 
     t0 = time.time()
@@ -58,6 +65,7 @@ def main():
     peak_ws = peak_pv = 0
     last_ws = last_pv = 0
     samples = 0
+    killed = False
     try:
         while p.poll() is None:
             r = sample(p.pid)
@@ -69,6 +77,11 @@ def main():
                 if pv > peak_pv:
                     peak_pv = pv
                 samples += 1
+            # 长驻命令（logcat / monkey）不会自己退出，到点强制收尾
+            if kill_after > 0 and (time.time() - t0) >= kill_after:
+                killed = True
+                p.kill()
+                break
             time.sleep(0.01)
     finally:
         if p.poll() is None:
@@ -76,7 +89,8 @@ def main():
         p.wait()
 
     dt = time.time() - t0
-    print("exit=%s  elapsed=%.2fs  samples=%d" % (p.returncode, dt, samples))
+    print("exit=%s  elapsed=%.2fs  samples=%d%s" % (p.returncode, dt, samples,
+          "  (到点强制结束)" if killed else ""))
     print("peak WorkingSet  = %8.2f MB" % (peak_ws / 1048576.0))
     print("peak PrivateBytes= %8.2f MB" % (peak_pv / 1048576.0))
     print("last WorkingSet  = %8.2f MB" % (last_ws / 1048576.0))

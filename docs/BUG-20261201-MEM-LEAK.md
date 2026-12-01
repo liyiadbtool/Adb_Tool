@@ -52,7 +52,13 @@ combined = so.ToString() + "\n" + se.ToString();   // 复制两份再拼一份
 同一行文本在内存里同时存在四份：事件给的 `ev.Data`、StringBuilder（UTF-16，字符占 2 字节）、
 `ToString()` 的整串副本、`combined` 再拼一份。折算约 **1.2 KB / 行**。
 
-真机车机 logcat 一秒两三千行是常态 —— 这就是"打满"的来源。
+真机车机 logcat 一秒两三千行是常态 —— 这就是"打满"的来源。当天真机复测的行速率实测：
+
+```
+adb shell logcat -v time  10 秒 → 38560 行 / 7.45 MB（≈3856 行/秒）
+```
+
+按 1.2 KB/行折算：**10 秒 46 MB、1 分钟 280 MB、3 分钟 840 MB**，与现场"开一会儿就满"完全吻合。
 
 ## 三、复现与量化（不接设备也能做）
 
@@ -87,6 +93,18 @@ FAKE_LINES=400000 bash -c 'printf "logcat -v time\n" | python memprobe.py <目�
 | 100 万行 | **97.8 MB** | 86.8 MB |
 
 **完全平坦**。按修复前的斜率，100 万行会是 1.2 GB 量级。
+
+### 真机复测（设备 311b4567，修复后）
+
+跑 `logcat -v time`，按固定时长强制收尾，看时长翻倍内存是否跟着涨：
+
+| 时长 | 大约行数 | 峰值 WorkingSet | 结束值 |
+|---|---|---|---|
+| 30 秒 | 11.5 万 | 51.8 MB | 51.8 MB |
+| 90 秒 | 34.7 万 | **55.6 MB** | 49.95 MB |
+
+时长翻三倍、内存只差 3.8 MB 且结束时回落 —— 说明占用与"跑了多久"解耦。
+按修复前的线性斜率，34.7 万行该是 **430 MB 以上并继续上涨**。
 
 ## 四、修复
 
@@ -126,18 +144,31 @@ FAKE_LINES=400000 bash -c 'printf "logcat -v time\n" | python memprobe.py <目�
 | `_gate_invariants.py` | 44 / 44 |
 | `377/_test_ui_behavior.py` | 280 / 280 |
 | `377/_test_cmd_send.py` | PASS |
-| `adb_Tool.exe --selfcheck` | 退出码 0 |
+| `adb_Tool.exe --selfcheck` | 18 / 19（唯一红项见遗留第一节） |
 | ui.html 内联脚本语法（node --check） | 通过 |
-| 100 万行输出峰值内存 | 97.8 MB（修复前外推 1.2 GB） |
+| 假 adb 100 万行输出峰值内存 | 97.8 MB（修复前外推 1.2 GB） |
+| 真机 90 秒实时日志峰值内存 | 55.6 MB，结束回落到 49.95 MB |
 
-## 六、边界与遗留
+## 六、顺带修掉的两个显示问题
 
-- **真机压力复测未做**：当天设备掉线，`logcat -v time` 的真机长跑要等 USB 恢复后补一次。
-  假 adb 的路径与真机完全同一条代码（`DoPass → ShellCallStream → AdbCallStream`），
-  输出的"量"可以用参数精确控制，所以结论不受影响；但真机的行速率采样还欠一次。
+排查过程中 GUI 自检从"长期红 2 项"变成能跑通，暴露出两件事：
+
+1. **点「智能体」页签整块空白**：`.page` 默认 `display:none`，只有 `.page.active`
+   才显示，而 `switchTab` 里 quick/cmd/file/monkey/diag 都有分支，唯独漏了 agent ——
+   点下去会把其它页全部置为不激活，然后什么都没了。已补一行 toggle。
+2. **GuiSelfCheck 的页签清单还停在 2026-11-19 的 quick/cmd/file/ui/text**，
+   界面后来变成六个页签，于是 `pages` 只数到 3、`tabs` 数到 6，自检长期红。
+   自检长期红等于没有自检，一并对齐（期望 5 → 6）。
+
+## 七、边界与遗留
+
 - 截断意味着 `AdbCallStream` 返回的 `combined` 在超过约 5 MB 后不再是全文。
   它只用于报错提炼（`ExplainError` / `BuildTip`），不参与解析，安全。
 - 若将来有命令**真的**需要解析 5 MB 以上的输出，得给它单独开一条"直接落文件"的通道，
   不能靠放开 `OutCap` 上限来解决。
+- `--selfcheck` 仍剩 1 红：「版本水印已显示」。原因是 `--uitest/--selfcheck` 模式下
+  `PushOnUi` 在 `CoreWebView2` 就绪前被丢掉一次（trace 里可见 `PushOnUi 丢弃（CoreWebView2 为空）`）。
+  正常流程是页面主动请求、那时 WebView2 已就绪，不影响使用；要修得给 `PushOnUi`
+  加"就绪前入队、就绪后补发"，属于改动核心链路，本轮没动。
 - 顺带发现（与本 bug 无关）：`build_gui.bat` 报 `dist size looks wrong: 30 MB (expected ~12 MB)`，
   提示 ffmpeg / 运行时缓存漏进了 dist。属既有告警，本轮未处理。
