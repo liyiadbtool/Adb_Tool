@@ -667,8 +667,82 @@ Android => 12
 ```
 ① 换设备/设备上线时应校验 CUR 是否仍存在，失效就回落到 /（提示符别停在幽灵路径）
 ② ParseMarkedTextN 可加自检：seen < n 时说明标记缺失，应报"采集不完整"而不是硬塞
-③ "设备连接中断"文案要区分"cd 失败 / 目录不存在 / 真的断链"
+③ "设备连接中断"文案要区分"cd 失败 / 目录不存在 / 真的断链"   ← 2026-12-02 已修，见 D20
 ④ jump 点 logs 指向 /log/android_log/androidlog，在该设备不存在 → 需按机型配置
 ```
 
 **优先级**：高（信息错位会误导判断，且现象像"设备问题"）
+
+---
+
+## D20 终端：空目录被误报「查询失败：设备连接中断」（D17 遗留③的落地修复）
+
+**现象**（用户截图 + 原话「设备在线为什么不能查询？怎么出现功能回退了？」）：
+
+```
+设备在线（● 311b4567 在线）
+ls /data/anr   →  × 查询失败：设备连接中断
+```
+
+用户第一反应是"以前修过的问题又回来了"。实测该目录**存在、可读、只是没有可见条目**：
+
+```
+$ adb shell "ls -ld /data/anr"
+drwxrwxr-x 2 system system 3452 1970-01-01 08:00 /data/anr
+$ adb shell "ls -1pF /data/anr 2>&1"
+（空输出，rc=0）
+```
+
+**根因**：`LsRender()` 在解析之前先判空输出就直接定罪：
+
+```csharp
+if (string.IsNullOrEmpty(outStr))
+{
+    Fail("查询失败：设备连接中断");   // ← 空目录也被判成断连
+    return;
+}
+```
+
+可「目录为空」是**正常结果**（rc==0，命令正常返回），后面那段 `items.Count == 0 → 显示（空）`
+的分支永远走不到。同类病灶还有三处：
+
+| 位置 | 原写法 | 问题 |
+|---|---|---|
+| `LsRender` | 空输出 → 断连 | 空目录被冤枉 |
+| `LsCall` | `out e` 后就丢掉 | adb 层的 `error: device offline` 只在 stderr，上层看不见 |
+| `LsRender` 诊断 | 只读 stdout | 同上，证据不全 |
+| `DoCd` | 含 `not found` → 断连 | `No such file` / `sh: cd: not found` 都中招 |
+
+**修复**（`_cs/Adb.cs`）：
+
+1. `LsCall` 增加 `out string errStr`，不再丢弃 stderr；三档降级判断改用 `MergeStream`
+2. 新增 `LooksOffline()`：只认 `error: device` / `device not found` / `device offline` /
+   `error: closed` / `no devices` / `not connected` 这类**adb 原话**，绝不拿"输出为空"当断连证据
+3. `LsRender` 改为证据优先：permission denied → 路径不存在 → 不是目录 → 断连原话 →
+   命令缺失 → `rc != 0` 兜底 → 最后才是（空）。删掉原来抢跑的 `IsNullOrEmpty` 分支
+4. 空目录正常收尾：`（空）` + `该目录可读，没有可见条目（隐藏项用 ls -a）`，`CMD_OK = true`
+5. `DoCd` 的 `not found` 拆成"断连原话"与"路径不存在或不可访问"两种
+
+**顺带修的新暴露问题**：`ls /sdcard` 明明有 15 项却显示（空）。
+`/sdcard` 是符号链接（`-> /storage/self/primary`），toybox `ls -1pF /sdcard`（不带尾斜杠）
+只回一行 `/sdcard@`，被"跳过自己"的规则吃掉。现在先 `test -d`：
+
+* 是目录 → 补斜杠重列一次
+* 是普通文件 → 把它自己显示出来（`共 1 项 · 这是单个文件`）
+
+**真机验证**（311b4567 / A8R / SA8295 / Android 12）
+
+| 命令 | 修复前 | 修复后 |
+|---|---|---|
+| `ls /data/anr` | × 设备连接中断 | （空）该目录可读 · rc=0 |
+| `lsf /data/anr` | × 设备连接中断 | （空）· rc=0 |
+| `ls /sdcard` | （空） | 共 15 项 · 目录 8 · 文件 7 |
+| `ls /sdcard/max.uuid` | （空） | 单文件 1 项 · rc=0 |
+| `ls /data/nosuchdir` | × 设备连接中断 | × 路径不存在 · rc=1 |
+| `cd /data/nosuchdir` | × 设备连接中断 | × 目录不存在 · rc=1 |
+| `cd /sdcard` | √ | √ 已进入 /storage/emulated/0 |
+
+**为什么用户会觉得"回退了"**：D17 当时把 ③ 明确记为遗留项（只修了 CUR 短路那条链），
+本轮才真正落地。属于**未修完的遗留项**，不是新引入的回归。
+
+**优先级**：高（把合法空结果说成故障，用户没法信任"设备在线"这个状态）
