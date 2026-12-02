@@ -25,7 +25,13 @@ const GUI_BAT = path.join(ROOT, "adb_log_gui", "build_gui.bat");
 //   屏幕分辨率和缩放，还调了 GuiEntry.LogDir() 算日志目录体积 ——
 //   这两个依赖 CLI 版都没有（CLI 不引用 WinForms，也不编译 GuiEntry）。
 //   CLI 版本身没有诊断界面，不存在"编出半成品 exe"的风险。
-const GUI_ONLY = ["GuiSink.cs", "GuiMain.cs", "GuiWeb.cs", "GuiSelfCheck.cs", "GuiHeadless.cs", "GuiEntry.cs", "NetSim.cs", "Diag.cs", "AutoTask.cs"];
+//
+// NetSim.cs（2026-12-02 移出 GUI_ONLY）：弱网从"设备端 tc netem"改成
+//   "PC 端内置 TCP 代理"后，它只剩 System.Net / Text / Thread，不再碰
+//   WinForms 和 Drawing，CLI 与 GUI 共编没有问题（实测 CLI 编译通过）。
+//   之前保留在 GUI_ONLY 里，而 build.bat 已经把它加进 CLI 列表 ——
+//   机检报"是 GUI 专用，不该出现在 CLI 列表"，其实红的是这条过期声明。
+const GUI_ONLY = ["GuiSink.cs", "GuiMain.cs", "GuiWeb.cs", "GuiSelfCheck.cs", "GuiHeadless.cs", "GuiEntry.cs", "Diag.cs", "AutoTask.cs"];
 
 let fail = 0;
 function bad(m) { console.log("  [XX]   " + m); fail++; }
