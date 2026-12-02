@@ -928,7 +928,12 @@ namespace AdbLogExport
                 if (low.Contains("permission denied")) { Fail("进入失败：Permission denied"); Hint("该目录需要 root，输入 r 重新连接会自动获取 root 权限"); return; }
                 if (low.Contains("no such file")) { Fail("进入失败：目录不存在 '" + cdarg + "'"); Hint("用 ls 查看当前目录内容，或输入 r 重连后重试"); return; }
                 if (low.Contains("not a directory")) { Fail("进入失败：'" + cdarg + "' 不是目录"); Hint("该路径是文件；用 lsf 查看同目录下的文件，或换一个目录"); return; }
-                if (low.Contains("not found")) { CMD_OK = false; Fail("进入失败：设备连接中断"); Hint("输入 rl 重试上次操作，或输入 r 刷新回到根目录"); return; }
+                /* 2026-12-02：原来只要输出里带 "not found" 就报"设备连接中断"，
+                   可 `cd: /xx: No such file or directory` 的最短形态、
+                   以及 `sh: cd: not found` 都含 not found —— 全都冤枉成断连。
+                   先认 adb 断连原话，剩下的 not found 归"路径不可用"。 */
+                if (LooksOffline(outStr)) { CMD_OK = false; Fail("进入失败：设备连接中断"); Hint("输入 rl 重试上次操作，或输入 r 刷新回到根目录"); return; }
+                if (low.Contains("not found")) { Fail("进入失败：'" + cdarg + "' 不存在或不可访问"); Hint("用 ls 查看当前目录内容；exec 目录请用 ls 的完整路径查看"); return; }
                 Fail("进入失败：" + cdarg);
                 Hint("用 ls 查看当前有哪些目录，或输入 r 重连后再试");
                 return;
@@ -1016,6 +1021,36 @@ namespace AdbLogExport
             return raw;
         }
 
+        /* 判断输出是不是"只有路径自己一行"。
+           `ls -1pF /sdcard` → "/sdcard@"；`ls -1pF /sdcard/max.uuid` → "/sdcard/max.uuid"。
+           两种情况真正的条目都没列出来，需要上层再做处理。 */
+        private static bool IsSelfOnly(string outStr, string lsp)
+        {
+            if (string.IsNullOrEmpty(outStr) || string.IsNullOrEmpty(lsp)) return false;
+            int n = 0;
+            string[] lines = outStr.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string t = lines[i].TrimEnd('\r').Trim();
+                if (t.Length == 0) continue;
+                n++;
+                if (n > 1) return false;
+                if (!string.Equals(StripLsSuffix(t), lsp, StringComparison.OrdinalIgnoreCase)) return false;
+            }
+            return n == 1;
+        }
+
+        // 设备上该路径是否为目录（test -d 会跟随符号链接，/sdcard 这种也算目录）
+        private static bool IsDeviceDir(string p)
+        {
+            if (string.IsNullOrEmpty(p)) return false;
+            string o = "";
+            string e = "";
+            ShellCall(CUR, "test -d '" + p + "' && echo Y || echo N", out o, out e);
+            string v = (o == null) ? "" : o.Trim();
+            return v.StartsWith("Y", StringComparison.Ordinal);
+        }
+
         private static bool BadLsOption(string s)
         {
             if (string.IsNullOrEmpty(s)) return false;
@@ -1024,16 +1059,35 @@ namespace AdbLogExport
                 || s.IndexOf("illegal option", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
+        /* 2026-12-02（用户反馈 P0「设备在线为什么不能查询」）：
+           这里原来只 out 了 stdout、把 stderr 丢进局部变量 e 就没用了。
+           adb 层的失败（error: device offline / device not found）恰恰只出现在
+           stderr 里 —— 一旦丢掉，上层只能看到"空输出"，只能瞎猜成"设备连接中断"。
+           现在把 stderr 一并交给 LsRender 做证据。 */
         // 三档降级：-1pF（带分类后缀） -> -1p（只标目录） -> -1（裸）
-        private static int LsCall(string lsp, out string outStr)
+        private static int LsCall(string lsp, out string outStr, out string errStr)
         {
-            string e = "";
-            int rc = ShellCall(CUR, "ls -1pF '" + lsp + "' 2>&1", out outStr, out e);
-            if (BadLsOption(outStr))
-                rc = ShellCall(CUR, "ls -1p '" + lsp + "' 2>&1", out outStr, out e);
-            if (BadLsOption(outStr))
-                rc = ShellCall(CUR, "ls -1 '" + lsp + "' 2>&1", out outStr, out e);
+            int rc = ShellCall(CUR, "ls -1pF '" + lsp + "' 2>&1", out outStr, out errStr);
+            if (BadLsOption(MergeStream(outStr, errStr)))
+                rc = ShellCall(CUR, "ls -1p '" + lsp + "' 2>&1", out outStr, out errStr);
+            if (BadLsOption(MergeStream(outStr, errStr)))
+                rc = ShellCall(CUR, "ls -1 '" + lsp + "' 2>&1", out outStr, out errStr);
             return rc;
+        }
+
+        /* 断连特征词。只认 adb/设备壳层真报出来的原话，
+           不要拿"输出为空"当断连证据（空目录、空文件列表本来就没有输出）。 */
+        private static bool LooksOffline(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            string low = s.ToLowerInvariant();
+            return low.IndexOf("error: device", StringComparison.Ordinal) >= 0
+                || low.IndexOf("device not found", StringComparison.Ordinal) >= 0
+                || low.IndexOf("device offline", StringComparison.Ordinal) >= 0
+                || low.IndexOf("device still connecting", StringComparison.Ordinal) >= 0
+                || low.IndexOf("error: closed", StringComparison.Ordinal) >= 0
+                || low.IndexOf("no devices", StringComparison.Ordinal) >= 0
+                || low.IndexOf("not connected", StringComparison.Ordinal) >= 0;
         }
 
         // 渲染 ls 结果（横向多列，按类型着色）
@@ -1045,40 +1099,68 @@ namespace AdbLogExport
             EnsureWidth();
 
             string outStr = "";
-            string errDummy = "";
+            string errStr = "";
             int rc;
 
             if (mode == "f")
             {
-                rc = ShellCall(CUR, "find '" + lsp + "' -maxdepth 1 -type f 2>&1", out outStr, out errDummy);
+                rc = ShellCall(CUR, "find '" + lsp + "' -maxdepth 1 -type f 2>&1", out outStr, out errStr);
             }
             else
             {
-                rc = LsCall(lsp, out outStr);
+                rc = LsCall(lsp, out outStr, out errStr);
             }
 
-            if (string.IsNullOrEmpty(outStr))
-            {
-                Fail("查询失败：设备连接中断");
-                Hint("输入 rl 重试上次操作，或输入 r 刷新回到根目录");
-                CMD_OK = false;
-                return;
-            }
+            /* 2026-12-02（用户反馈 P0）：原来这里先判 `IsNullOrEmpty(outStr)` 就
+               Fail("查询失败：设备连接中断") 并 return —— 把"目录里没有可见条目"
+               （rc==0，完全合法，如 /data/anr）也说成设备断连，走不到后面的
+               「（空）」分支。用户看到的正是这条。
+               现在拆成分级判断：先看真凭据（stderr/原文），再按退出码兜底，
+               只有真的出现 adb 断连原话才报"连接中断"。 */
+            string diag = MergeStream(outStr, errStr);
+            string low = diag.ToLowerInvariant();
 
             // 快路径：rc==0 且输出非空则跳过诊断
             if (!(rc == 0 && outStr.Trim().Length > 0))
             {
-                string low = outStr.ToLowerInvariant();
                 if (low.Contains("permission denied")) { Fail("列目录失败：Permission denied"); Hint("该目录需要 root，输入 r 重新连接会自动获取 root 权限"); return; }
-                if (low.Contains("no such file")) { Fail("路径不存在：" + lsp); Hint("用 ls 查看当前目录内容，或输入 r 重连后重试"); return; }
-                if (low.Contains("error: device") || low.Contains("device not found") || low.Contains("error: closed")) { Fail("查询失败：设备连接中断"); Hint("输入 rl 重试上次操作，或输入 r 刷新回到根目录"); CMD_OK = false; return; }
+                if (low.Contains("no such file") || low.Contains("no such directory")) { Fail("路径不存在：" + lsp); Hint("用 ls 查看当前目录内容，或输入 r 重连后重试"); return; }
+                if (low.Contains("not a directory")) { Fail("不是目录：" + lsp); Hint("该路径是文件；用 lsf 列出同目录下的文件"); return; }
+                if (LooksOffline(diag)) { Fail("查询失败：设备连接中断"); Hint("输入 rl 重试上次操作，或输入 r 刷新回到根目录"); CMD_OK = false; return; }
                 if (low.Contains("command not found")) { Fail("设备上没有 find 命令，无法列出文件"); Hint("改用 ls 查看全部内容，或用 ls -l 查看详情"); return; }
                 if (rc != 0)
                 {
                     Fail("查询失败：未拿到任何结果（退出码 " + rc + "）");
-                    Hint("设备可能已断开或 adb 异常，输入 rl 重试，r 刷新回目录");
+                    Hint("同一目录用 cd 进去再 ls 试试；反复失败再输入 r 重连");
                     PEND_K = "LS";
                     CMD_OK = false;
+                    return;
+                }
+                // rc==0 且确实没有输出 —— 就是空目录，继续往下走「（空）」正常收尾
+            }
+
+            /* 2026-12-02：`ls -1pF /sdcard`（参数不带尾斜杠）在设备上只回一行 "/sdcard@"
+               —— 参数本身是符号链接时 toybox ls 不展开子项，补上斜杠才列内容。
+               以前这一行被下面"跳过自己"的规则吃掉 → 明明有内容却显示（空）。
+               这里补一刀：唯一一行就是路径本身时，先问设备"是不是目录"，
+               是目录就补斜杠重列，是普通文件就把文件自己显示出来。 */
+            if (rc == 0 && mode != "f" && lsp.Length > 0 && lsp[lsp.Length - 1] != '/' && IsSelfOnly(outStr, lsp))
+            {
+                if (IsDeviceDir(lsp))
+                {
+                    rc = LsCall(lsp + "/", out outStr, out errStr);
+                    diag = MergeStream(outStr, errStr);
+                    low = diag.ToLowerInvariant();
+                }
+                else
+                {
+                    if (lshead.Length > 0) { Console.WriteLine(); Console.WriteLine("  " + lshead); }
+                    WriteItem(LastSeg(lsp), 3);
+                    Console.WriteLine();
+                    UseDim();
+                    Console.WriteLine("  共 1 项 · 这是单个文件；要看所在目录请 ls 上级路径");
+                    UseDefault();
+                    CMD_OK = true;
                     return;
                 }
             }
@@ -1116,13 +1198,19 @@ namespace AdbLogExport
                 if (rc != 0)
                 {
                     Fail("查询失败：未拿到任何结果（退出码 " + rc + "）");
-                    Hint("设备可能已断开或 adb 异常，输入 rl 重试，r 刷新回目录");
+                    Hint("同一目录用 cd 进去再 ls 试试；反复失败再输入 r 重连");
                     PEND_K = "LS";
                     CMD_OK = false;
                     return;
                 }
+                /* 空目录是**正常结果**，不是故障：rc==0、命令正常返回、只是没有条目。
+                   以前这里被上游的空输出分支抢先判成"设备连接中断"。 */
                 if (lshead.Length > 0) { Console.WriteLine(); Console.WriteLine("  " + lshead); }
                 Console.WriteLine("  （空）");
+                UseDim();
+                Console.WriteLine("  该目录可读，没有可见条目（隐藏项用 ls -a，详情用 ls -l）");
+                UseDefault();
+                CMD_OK = true;
                 return;
             }
 
@@ -1254,6 +1342,22 @@ namespace AdbLogExport
         }
 
         // ==================== 八、透传 ====================
+        /* 2026-12-01：长驻遍历类命令（monkey / Fastbot / logcat -f）。
+           为什么要单独认出来：这类进程**正常收尾也会返回非 0**。
+           实测 A8R(Android 12)：Fastbot 跑满时长、打出 "Monkey is over!"、
+           覆盖率 33%，退出码却是 119；而且它最后还会打一行
+              *** ERROR *** findMethod() error ... setActivityController
+           那是 framework.jar 与系统 Monkey 类不匹配的非致命告警（Fastbot 自己
+           已降级跑完），被 ExplainError 抓去当失败原因后，界面显示成
+           "× [Fastbot]*** ERROR *** ... 检查命令拼写与参数"，用户就以为整轮失败了。 */
+        private static bool IsLongRunLine(string full)
+        {
+            string t = (full ?? "").ToLowerInvariant();
+            return t.IndexOf("com.android.commands.monkey", StringComparison.Ordinal) >= 0
+                || t.IndexOf("monkey ", StringComparison.Ordinal) >= 0
+                || t.IndexOf("logcat -f", StringComparison.Ordinal) >= 0;
+        }
+
         private static void DoPass(string cmd, string argRaw)
         {
             string full = cmd;
@@ -1271,6 +1375,13 @@ namespace AdbLogExport
 
             if (rc != 0)
             {
+                /* 长驻遍历：非 0 退出码不代表失败（见 IsLongRunLine 的注释）。 */
+                if (rc > 0 && IsLongRunLine(full))
+                {
+                    CMD_OK = true;
+                    Info("遍历进程已退出（退出码 " + rc + "）；Fastbot/monkey 正常收尾也可能非 0，按完成处理");
+                    return;
+                }
                 CMD_OK = false;
                 if (rc < 0)
                 {
