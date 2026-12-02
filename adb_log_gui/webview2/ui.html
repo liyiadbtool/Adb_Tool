@@ -9448,7 +9448,14 @@ function fbAddPkg(){
   fbSetScope(_fbScope);
 }
 
+/* 2026-12-01：**车机扫不到应用**的修复。
+   现场：A8R 车机上 `pm list packages -3` 返回 0 个，而 `pm list packages -s`
+   有 179 个 —— 被测的场景大师/语音助手/天气全是系统应用（/system/priv-app/）。
+   原来只扫 -3，于是清单永远空，点「开始」只会弹「请先勾选要测的应用」，
+   用户看到的就是"Fastbot 执行失败"。
+   现在：-3 扫不到就自动改扫全量（系统应用），并在日志里说清为什么换口径。 */
 function fbScanApps(){
+  _fb._scanAll = false;
   fbLog('$ pm list packages -3', 'cmd');
   try { post('run', 'shell pm list packages -3', 15); } catch(e) {}
 }
@@ -9462,11 +9469,33 @@ function fbOnPkgScan(text){
     var pkg = m[1].trim();
     var exists = false;
     for(var j=0;j<_fbApps.length;j++) if(_fbApps[j].pkg === pkg){ exists = true; break; }
-    if(!exists){ _fbApps.push({ pkg: pkg, name: '', sel: true }); added++; }
+    if(!exists){
+      /* 2026-12-01：系统应用那一轮**默认不勾选**。
+         全量有 179 个（含大量内部服务包），全选等于给 Fastbot 传 179 个 -p，
+         命令行超长且完全跑不动。第三方应用那轮保持原来的默认勾选。 */
+      _fbApps.push({ pkg: pkg, name: '', sel: !_fb._scanAll });
+      added++;
+    }
   }
+
+  /* 第三方应用一个都没有 → 说明这是车机/车规设备（应用都是系统应用）。
+     自动改扫全量，不要停在这里让用户对着空清单发呆。 */
+  if(!added && !_fb._scanAll){
+    _fb._scanAll = true;
+    fbLog('  ⚠ 设备上没有第三方应用（车机应用多为系统应用，装在 /system/priv-app/）', 'warn');
+    fbLog('  改为扫描全部应用（含系统应用）', '');
+    fbLog('$ pm list packages -s', 'cmd');
+    try { post('run', 'shell pm list packages -s', 15); } catch(e){}
+    return;
+  }
+
   fbRenderList();
   fbSetScope(_fbScope);
-  if(added) toast('扫描到 ' + added + ' 个应用', 'ok');
+  if(added){
+    toast('扫描到 ' + added + ' 个应用' + (_fb._scanAll ? '（含系统应用，请手动勾选要测的）' : ''), 'ok');
+  } else {
+    toast('没有扫到新应用（清单里已全部存在）', 'info');
+  }
 }
 
 /* Activity 黑名单文件内容（每行一个） */
@@ -9561,6 +9590,18 @@ function fbOnCheckDone(){
   var ok = _fb._okFiles || [];
   var miss = _fb._missFiles || [];
   _fb._okFiles = []; _fb._missFiles = [];
+
+  /* 2026-12-01：**假绿修复**。检测命令一条 OK/NO 都没回（adb 报错、设备断线、
+     或输出被吞），原来会走到 !miss.length 分支显示「✓ 已部署」——
+     实际设备上一个文件都没有，点开始必然启动失败，还查不出原因。
+     现在零回包一律判"检测失败"，并在提示里给出下一步。 */
+  if(!ok.length && !miss.length){
+    _fb.deployed = false;
+    fbSetStatus('检测失败（设备无回包）', 'bad');
+    var h0 = document.getElementById('fb-hint');
+    if(h0) h0.textContent = '没读到部署检测结果：确认设备在线后点「重新检测」。';
+    return;
+  }
 
   if(!miss.length){
     _fb.deployed = true;
@@ -11625,7 +11666,11 @@ function onMessage(ev){
       if(msg.src === 15 && typeof fbOnPkgScan === 'function'){
         try {
           var fb2 = _fb._scanBuf || []; _fb._scanBuf = [];
-          if(fb2.length) fbOnPkgScan(fb2.join('\n'));
+          /* 2026-12-01：**必须无条件调用**。原来写成 if(fb2.length)，而车机上
+             `pm list packages -3` 的输出正好是空 —— 回调根本不会进来，
+             点「从设备刷新」表现成"毫无反应"（连 toast 都没有），
+             自动改扫系统应用的回退也就永远触发不了。 */
+          fbOnPkgScan(fb2.join('\n'));
         } catch(e){}
       }
       // src=20：诊断页连通性收完
