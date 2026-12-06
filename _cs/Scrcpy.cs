@@ -69,6 +69,29 @@ namespace AdbLogExport
             return "";
         }
 
+        // 2026-12-02（代码规范审查 P2）：这张表原来按 pid 只进不出 ——
+        // ForgetEmbedErr 全仓没有调用者，反复开关投屏会一直攒着（每条最多 8KB）。
+        // 加一个上限：满了就淘汰 pid 最小的（pid 递增，最小的就是最早那次），
+        // 既不丢「最近一次失败原因」，也不会无限涨。
+        private const int EMBED_ERR_MAX = 16;
+
+        private static void TrimEmbedErr()
+        {
+            try
+            {
+                while (_embedErr.Count >= EMBED_ERR_MAX)
+                {
+                    int min = int.MaxValue;
+                    foreach (System.Collections.Generic.KeyValuePair<int, System.Text.StringBuilder> kv in _embedErr)
+                        if (kv.Key < min) min = kv.Key;
+                    if (min == int.MaxValue) break;
+                    System.Text.StringBuilder old;
+                    if (!_embedErr.TryRemove(min, out old)) break;
+                }
+            }
+            catch { }
+        }
+
         internal static void ForgetEmbedErr(int pid)
         {
             System.Text.StringBuilder sb;
@@ -456,7 +479,12 @@ namespace AdbLogExport
                     Active.Remove(displayId);
                 }
             }
-            return FindCasting(displayId) != null;
+            // 2026-12-02（代码规范审查 P1）：FindCasting 返回的 Process 同样持有句柄，
+            // 这里只关心"在不在投"，判完就还 —— 界面会周期性调 IsCasting，漏了会一直涨。
+            Process probe = FindCasting(displayId);
+            if (probe == null) return false;
+            try { probe.Dispose(); } catch { }
+            return true;
         }
 
         /// <summary>取消某块屏的投屏；返回被杀掉的进程数。</summary>
@@ -560,7 +588,7 @@ namespace AdbLogExport
             {
                 ProcessStartInfo psi = new ProcessStartInfo();
                 psi.FileName = exe;
-                psi.Arguments = (string.IsNullOrEmpty(serial) ? "" : ("-s " + serial + " "))
+                psi.Arguments = (string.IsNullOrEmpty(serial) ? "" : ("-s " + Util.QuoteArg(serial) + " "))
                               + "--list-displays";
                 psi.UseShellExecute = false;
                 psi.CreateNoWindow = true;
@@ -624,12 +652,13 @@ namespace AdbLogExport
             if (string.IsNullOrEmpty(name)) name = "屏 " + displayId;
 
             StringBuilder a = new StringBuilder();
-            if (!string.IsNullOrEmpty(serial)) a.Append("-s ").Append(serial).Append(' ');
+            if (!string.IsNullOrEmpty(serial)) a.Append("-s ").Append(Util.QuoteArg(serial)).Append(' ');
             // 控制开关：control=true 才能用鼠标点车机（scrcpy 通过 adb 注入触摸）。
             // 不加这个参数 = 纯画面，点了没反应 —— 用户反馈的"投屏不能点击"就是这个。
             if (!control) a.Append("--no-control");
             a.Append(" --display-id=").Append(displayId);
-            a.Append(" --window-title=\"adb_Tool · ").Append(name).Append('"');
+            // 2026-12-02（代码规范审查 P1-R9）：name 来自界面输入，按 Windows 参数规则转义
+            a.Append(" --window-title=").Append(Util.QuoteArg("adb_Tool · " + name));
             // ---- A16：画质 / 性能参数（原来一个都没传，全靠 scrcpy 默认值）----
             // 车机屏常见 1920x720 / 2560x1440，按原生尺寸编码压力大，降边最有效；
             // 30fps 是"够看清"的性价比点，60 留给高刷屏；16M 码率保证文字不糊。
@@ -651,7 +680,8 @@ namespace AdbLogExport
             a.Append(" --print-fps");
             if (!string.IsNullOrEmpty(recFile))
             {
-                a.Append(" --record=\"").Append(recFile).Append("\"");
+                // 2026-12-02（代码规范审查 P1-R9）：录制路径来自用户导出目录，转义后再拼
+                a.Append(" --record=").Append(Util.QuoteArg(recFile));
                 a.Append(" --time-limit=").Append(recSeconds);
             }
 
@@ -723,6 +753,9 @@ namespace AdbLogExport
                     if (err.IndexOf("unrecognized", StringComparison.OrdinalIgnoreCase) >= 0
                         || err.IndexOf("unknown option", StringComparison.OrdinalIgnoreCase) >= 0)
                         err += " —— 这个版本可能不支持 --display-id，请升级 scrcpy 2.x";
+                    // 2026-12-02（代码规范审查 P1）：这条失败路径原来把 Process 直接丢掉，
+                    // 启动失败一次就漏一个句柄；失败也要还。
+                    try { p.Dispose(); } catch { }
                     return false;
                 }
                 Remember(displayId, p);
@@ -760,9 +793,9 @@ namespace AdbLogExport
             string serial = (!string.IsNullOrEmpty(App.SERIAL) && App.SERIAL_OK) ? App.SERIAL : App.DEVID;
 
             StringBuilder a = new StringBuilder();
-            if (!string.IsNullOrEmpty(serial)) a.Append("-s ").Append(serial).Append(' ');
+            if (!string.IsNullOrEmpty(serial)) a.Append("-s ").Append(Util.QuoteArg(serial)).Append(' ');
             a.Append("--display-id=").Append(displayId);
-            a.Append(" --window-title=\"").Append(title).Append('"');
+            a.Append(" --window-title=").Append(Util.QuoteArg(title));
             a.Append(" --window-borderless");
             // S4（2026-11-19）：内嵌是**多格并发**（最多 6 格同时投），不能按单窗口的
             // 1600/60fps/16M 给 —— 6 路一起会把设备硬编和 USB 带宽全吃满，
@@ -799,6 +832,7 @@ namespace AdbLogExport
                 try
                 {
                     System.Text.StringBuilder errAcc = new System.Text.StringBuilder();
+                    TrimEmbedErr();
                     _embedErr[p.Id] = errAcc;
                     p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs ea)
                     {

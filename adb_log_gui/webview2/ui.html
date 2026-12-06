@@ -28,7 +28,7 @@
   /* 护眼 = Apple 浅色 + 暖白低蓝光变体（保留第三套，绝不合并） */
   --bg:#fdfaf3; --surface:#fffdf7; --surface-2:#f6efe0;
   --border:rgba(120,105,75,.28); --border-strong:rgba(120,105,75,.46);
-  --text:#3b352c; --text-dim:rgba(59,53,44,.76); --text-faint:rgba(59,53,44,.56);
+  --text:#3b352c; --text-dim:rgba(59,53,44,.80); --text-faint:rgba(59,53,44,.68);
   --accent:#8a5a12; --accent-soft:rgba(138,90,18,.12);
   --ok:#4f7d3a; --ok-soft:rgba(79,125,58,.12);
   --err:#a63f3f; --err-soft:rgba(166,63,63,.10); --err-soft-hover:rgba(166,63,63,.20);
@@ -43,7 +43,7 @@
   /* Apple 浅色：冷白系统底 + 纯白卡片；accent 加深以保白字 ≥4.5:1 */
   --bg:#f2f2f7; --surface:#ffffff; --surface-2:#f2f2f7;
   --border:rgba(60,60,67,.29); --border-strong:rgba(60,60,67,.46);
-  --text:#1d1d1f; --text-dim:rgba(60,60,67,.72); --text-faint:rgba(60,60,67,.54);
+  --text:#1d1d1f; --text-dim:rgba(60,60,67,.78); --text-faint:rgba(60,60,67,.70);
   --accent:#0066cc; --accent-soft:rgba(0,102,204,.10);
   --ok:#1a7f37; --ok-soft:rgba(26,127,55,.11);
   --err:#c0362c; --err-soft:rgba(192,54,44,.10); --err-soft-hover:rgba(192,54,44,.20);
@@ -67,7 +67,7 @@
   --border-strong:rgba(15,23,42,.16);
   --text:#1C2430;
   --text-dim:#4A5563;                   /* 玻璃上要再深一档，否则压着极光发飘 */
-  --text-faint:#7C8797;
+  --text-faint:#5F6B7A;                  /* 11~12px 小字要 ≥4.5:1，原 #7C8797 只有约 3.5 */
   --well:rgba(15,23,42,.045);
   --edge:rgba(15,23,42,.08);
   --accent:#2F6FEB;
@@ -778,22 +778,28 @@ body{
 /* 问题5：卡片太大 → 一行三个。
    原来 1fr 1fr（两个）导致每张卡横跨半屏，文字少、留白多，很占地方。
    三列后单卡宽度约 220~260px，正好放下一行标题 + 一行说明。
-   2026-11-11 调整：降级阈值从 900px 收紧到 660px —— 900px 太容易触发
-   （默认窗口 1100px，减掉左导航 176px 后内容区只剩 ~920px，稍微拖窄就
-   掉到两列，用户以为"一行三个"功能丢了）。660px 以下才降两列。 */
+   2026-12-03：降级阈值最终定在 900px，见下面那一段的说明。
+   （2026-11-11 曾收紧到 660px，理由是默认 1100px 减左导航后内容区约
+   920px；但窗口最小尺寸其实是 820px，那条阈值等于没生效。现在 900px
+   只影响接近最小窗口的窄窗，默认 1100px 仍是三列。） */
 /* 2026-11-22：这里**不要**加 overflow-x:hidden。
    它是 grid 容器（grid-template-columns:repeat(3,minmax(0,1fr))），
    列宽已经被 minmax(0,1fr) 约束住，不会横向溢出，本来就没有滚动条。
    反过来问题更大：overflow-x:hidden + overflow-y:visible 会按 CSS 规则
    把 overflow-y 也算成 auto —— 变成一个不该有的纵向滚动容器，
    _test_ui_behavior 的「quick-grid 不再自己滚」断言会直接报红。*/
-.quick-grid{flex:none;min-height:0;padding:0 20px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));   /* P5 要求一行三个，别改成 auto-fill */gap:10px;align-content:start;
+.quick-grid{flex:none;min-height:0;padding:0 20px 20px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));   /* P5 要求一行三个，别改成 auto-fill */gap:12px;align-content:start;
   /* 2026-11-21 撤掉底色+contain:paint：
      换卡闪已由 swapGrid 的 replaceChildren 原子替换根治（不会出现空帧），
      这层 hack 反而画出一块比面板更黑的矩形，边缘一道硬线，黑夜下很难看。
      contain:paint 还会裁掉卡片阴影/悬停溢出。 */
 }
-@media (max-width:660px){
+/* 2026-12-03（UI 走查）：窗口最小尺寸是 820x560（_cs/GuiWeb.cs:175 的 MinimumSize），
+   820 宽时内容区只剩约 604px，三列每张卡只有 190px —— 标题「一键截图并立即打开」
+   会被截成「一键截图并立…」，QA 分不清是哪张卡。
+   阈值取 900px：默认窗口 1100px 不受影响（377/_test_ui_behavior.py 的
+   「P5 快捷指令一行三个」在 1100 视口下仍成立），只在接近最小窗口时降两列。 */
+@media (max-width:900px){
   .quick-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 .quick-grid::-webkit-scrollbar{width:12px;}
@@ -2339,6 +2345,8 @@ textarea:focus,select:focus{
 .tb-sub{
   font-family:var(--font-ui);font-size:12px;color:var(--text-faint);
   margin-left:2px;white-space:nowrap;
+  /* 2026-12-03（UI 走查）：调试串曾直接写进这里，长串会把设备点/窗口按钮往右挤 */
+  max-width:240px;overflow:hidden;text-overflow:ellipsis;
 }
 .tb-btns{display:flex;align-items:stretch;height:100%;flex:0 0 auto;}
 .tb-btn{
@@ -2833,9 +2841,13 @@ html[data-winmax="1"] .rz{display:none;}
 .fs-panes.flip .fs-swap{transform:rotate(180deg);}
 .fs-mid{width:34px;}
 .fs-cols{
-  /* 2026-11-21：右侧补 13px = 列表内边距 4 + 滚动条 9。
+  /* 2026-12-03：实测（headless 量 getBoundingClientRect）表头「时间」右缘比
+     数据行多出 7px —— 表头在滚动容器外，.fs-list 的 padding:4 + 滚动条那一截
+     在表头侧没有对应边距。把 7px 直接补在 c3 的 padding-right 上（见下），
+     比整块加 padding 更准：整块加会把「大小/时间」两列的左缘一起推偏 4~5px。
+     2026-11-21 的旧注释：右侧补 13px = 列表内边距 4 + 滚动条 9。
      表头在滚动容器外面，数据行在里面，不补这一段"时间"就会比日期偏右。 */
-  position:relative;display:flex;align-items:center;gap:6px;padding:6px 13px 6px 8px;
+   position:relative;display:flex;align-items:center;gap:6px;padding:6px 13px 6px 8px;
   font-size:11px;color:var(--text-faint);
   border-bottom:1px solid var(--border-strong);
   background:color-mix(in srgb, var(--surface-2) 60%, transparent);
@@ -2849,7 +2861,7 @@ html[data-winmax="1"] .rz{display:none;}
 .fs-cols .ct.c2{flex:0 0 var(--w-size,74px);text-align:right;
   box-shadow:inset 1px 0 0 var(--border);padding-left:8px;}
 .fs-cols .ct.c3{box-shadow:inset 1px 0 0 var(--border);padding-left:8px;}
-.fs-cols .ct.c3{flex:1 1 0;min-width:0;text-align:right;}
+.fs-cols .ct.c3{flex:1 1 0;min-width:0;text-align:right;padding-right:7px;}
 .fs-cols .ct{position:relative;white-space:nowrap;}
 /* 2026-11-21：列宽变量必须还在数据行上，否则表头拖动后行不跟随 */
 .fs-row{grid-template-columns:14px var(--w-name,1fr) var(--w-size,74px) var(--w-time,1fr);}
@@ -3195,6 +3207,10 @@ select{ color-scheme:inherit; }
   gap:7px;
   border-radius:var(--r-4);
   font-weight:500;
+  /* 2026-12-03（UI 走查）：窄窗（820 + 字号「大」）只剩 ~40px 余量，
+     不锁收缩会让 36px 定高的页签逐字换行、被裁字，滑块定位也会失准。 */
+  flex:0 0 auto;
+  white-space:nowrap;
 }
 .tabs .tab + .tab{ margin-left:0; }
 /* 未选中提高一档：浅色下原来用 --text-dim(.72)，白底上偏灰 */
@@ -5523,6 +5539,8 @@ body[data-navlabels="0"] .filenav-item.active::after{
   color:var(--text-faint);
   font-size:12px;
   white-space:nowrap;
+  /* 2026-12-03（UI 走查）：「Android 安全补丁」12px 约 107px，已越过 104px 列宽 */
+  min-width:0;overflow:hidden;text-overflow:ellipsis;
 }
 .diag-row--wide .diag-k{ flex:0 0 128px; }
 
@@ -6390,20 +6408,20 @@ body[data-navlabels="0"] .filenav-item.active::after{
     <button class="tab" data-tab="file" onclick="switchTab('file')">
       <svg viewBox="0 0 24 24"><path d="M3.4 7.6a2 2 0 012-2h3.6l2 2.2h7.6a2 2 0 012 2v8.2a2 2 0 01-2 2H5.4a2 2 0 01-2-2z"/></svg><span>文件</span></button>
     <button class="tab" data-tab="monkey" onclick="switchTab('monkey')">
-      <svg viewBox="0 0 24 24"><path d="M7.6 8.4a4.4 4.4 0 018.8 0"/><circle cx="12" cy="14.2" r="5.6"/><circle cx="9.9" cy="13.2" r=".9" fill="currentColor" stroke="none"/><circle cx="14.1" cy="13.2" r=".9" fill="currentColor" stroke="none"/><path d="M10 16.2c1.2.9 2.8.9 4 0"/><path d="M4.2 10.6c-.9-1-1-2.4.2-3.2M19.8 10.6c.9-1 1-2.4-.2-3.2"/></svg><span>Monkey</span></button>
+      <svg viewBox="0 0 24 24"><path d="M7.6 8.4a4.4 4.4 0 018.8 0"/><circle cx="12" cy="14.2" r="5.6"/><circle cx="9.9" cy="13.2" r=".9" fill="currentColor" stroke="none"/><circle cx="14.1" cy="13.2" r=".9" fill="currentColor" stroke="none"/><path d="M10 16.2c1.2.9 2.8.9 4 0"/><path d="M4.2 10.6c-.9-1-1-2.4.2-3.2M19.8 10.6c.9-1 1-2.4-.2-3.2"/></svg><span>Monkey 压测</span></button>
     <!-- 2026-11-22（需求）：诊断页。环境排查入口 —— adb 状态、本机信息、
          车机信息、连通性、资源占用。用户要求"一键单独复制某一项"。 -->
     <button class="tab" data-tab="diag" onclick="switchTab('diag')">
-      <svg viewBox="0 0 24 24"><path d="M3 12h3.6l2.2-5.4 3.6 11 2.4-6.6 1.8 3.2H21"/></svg><span>诊断</span></button>
+      <svg viewBox="0 0 24 24"><path d="M3 12h3.6l2.2-5.4 3.6 11 2.4-6.6 1.8 3.2H21"/></svg><span>环境诊断</span></button>
     <!-- 2026-11-26 Agent 工作台：唯一新增页签。switchTab 不改，激活态由 agent.js 观察器同步。 -->
     <button class="tab" data-tab="agent" onclick="switchTab('agent')">
-      <svg viewBox="0 0 24 24"><rect x="3.2" y="4.4" width="17.6" height="15.2" rx="3"/><path d="M3.2 9h17.6M8 9v10.6"/><path d="M11.4 13.2h5.2M11.4 16.2h3.4"/></svg><span>Agent 工作台</span></button>
+      <svg viewBox="0 0 24 24"><rect x="3.2" y="4.4" width="17.6" height="15.2" rx="3"/><path d="M3.2 9h17.6M8 9v10.6"/><path d="M11.4 13.2h5.2M11.4 16.2h3.4"/></svg><span>AI 助手</span></button>
   </div>
 
   <div class="main">
     <!-- 2026-11-26 Agent 工作台：iframe 容器 + 父页桥（同一份 agent.js 在父子两个上下文各加载一次）。 -->
     <div class="page" id="page-agent">
-      <iframe id="agent-frame" src="agent.html" title="Agent 工作台" style="flex:1;width:100%;border:0"></iframe>
+      <iframe id="agent-frame" src="agent.html" title="AI 助手" style="flex:1;width:100%;border:0"></iframe>
     </div>
     <script src="agent_host.js"></script>
     <div class="page" id="page-cmd">
@@ -6701,7 +6719,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
                 <span class="apk-pkghint" id="apk-pkg-hint"></span>
               </div>
               <div class="apk-row apk-acts">
-                <button class="btn" id="apk-btn-clear" onclick="apkAct('clear')" disabled>清理数据</button>
+                <button class="btn" id="apk-btn-clear" onclick="apkAct('clear')" disabled title="pm clear：清空选中应用的全部数据（含登录态与本地文件），等同重装，不可撤销">清除应用数据</button>
                 <button class="btn" id="apk-btn-kill" onclick="apkAct('kill')" disabled>关闭进程</button>
                 <button class="btn" id="apk-btn-query" onclick="apkQuerySel()" disabled title="查询选中应用：名称 / 版本 / 包名 / 路径 / pid">查询</button>
                 <button class="btn" id="apk-btn-export" onclick="apkAct('export')" disabled>导出APK</button>
@@ -6729,8 +6747,8 @@ body[data-navlabels="0"] .filenav-item.active::after{
                    它们走同一条 Dispatch，所以输出、判定、提示都和 CLI 完全一致。 -->
               <div class="apk-row apk-legacy">
                 <span class="apk-lbl">前台指令</span>
-                <button class="btn ghost" onclick="apkRunCmd(':fstop')" title="pm clear 清空前台应用数据（回到刚安装）">清理前台应用</button>
-                <button class="btn ghost" onclick="apkRunCmd(':killfront')" title="adb shell kill -9：只杀进程，不清数据（需要 root）">Kill前台应用</button>
+                <button class="btn ghost" onclick="apkRunCmd(':fstop')" title="pm clear：清空当前前台应用的全部数据，等同重装，不可撤销">清除前台应用数据</button>
+                <button class="btn ghost" onclick="apkRunCmd(':killfront')" title="adb shell kill -9：只结束前台进程，不清数据（需要 root）">结束前台进程（Kill）</button>
                 <button class="btn ghost" onclick="apkRunCmd(':apk')" title="导出前台应用的 APK 到桌面 logcat">导出前台APK</button>
               </div>
             </div>
@@ -6748,7 +6766,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
                 <label class="apk-chk"><input type="checkbox" id="syspush-opt-skipbackup" onchange="sysPushOptChanged('skipbackup')">跳过备份</label>
                 <label class="apk-chk"><input type="checkbox" id="syspush-opt-force" onchange="sysPushOptChanged('force')">强制重推</label>
                 <label class="apk-chk"><input type="checkbox" id="syspush-opt-auto" onchange="sysPushOptChanged('auto')">推完还原</label>
-                <label class="apk-chk"><input type="checkbox" id="syspush-opt-verity" checked onchange="sysPushOptChanged('verity')">允许改verity</label>
+                <label class="apk-chk"><input type="checkbox" id="syspush-opt-verity" checked onchange="sysPushOptChanged('verity')">允许修改 verity（系统分区校验）</label>
                 <span class="apk-lbl" id="syspush-count">0 项</span>
               </div>
               <textarea class="apk-systx" id="syspush-targets" spellcheck="false"
@@ -6898,13 +6916,13 @@ body[data-navlabels="0"] .filenav-item.active::after{
       <div class="filenav">
         <button class="filenav-item active" data-fn="data" onclick="fileNavSwitch('data')">
           <span class="qico2"><svg viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
-          <span class="qname2">数据互传</span>
-          <span class="qnav-tip">数据互传</span>
+          <span class="qname2">文件互传</span>
+          <span class="qnav-tip">文件互传</span>
         </button>
         <button class="filenav-item" data-fn="ui" onclick="fileNavSwitch('ui')">
           <span class="qico2"><svg viewBox="0 0 24 24"><rect x="3.2" y="3.6" width="7.6" height="16.8" rx="2"/><rect x="13.2" y="3.6" width="7.6" height="16.8" rx="2"/></svg></span>
-          <span class="qname2">UI 比对</span>
-          <span class="qnav-tip">UI 比对</span>
+          <span class="qname2">UI 对比</span>
+          <span class="qnav-tip">UI 对比</span>
         </button>
         <button class="filenav-item" data-fn="text" onclick="fileNavSwitch('text')">
           <span class="qico2"><svg viewBox="0 0 24 24"><path d="M6 3.6h7.4L19 8.8v11.6H6z"/><path d="M13.4 3.6v5.2H19"/><path d="M9 13.2h6.6M9 16.4h4.6"/></svg></span>
@@ -6923,7 +6941,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
         <div class="fileview active" id="fileview-data">
       <div class="fs-wrap">
         <div class="fs-head">
-          <span class="fs-title">文件管理</span>
+          <span class="fs-title">文件</span>
           <span class="fs-hint" id="fs-hint">左侧电脑 / 右侧设备，互相拖拽即可复制</span>
           <div class="spacer"></div>
           <button class="btn ghost" id="fs-cancel" onclick="fsCancel()" style="display:none;">取消复制</button>
@@ -7008,7 +7026,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
             <input type="file" id="ui-real-file" accept="image/*" style="display:none" onchange="uiPick(event,'real')">
             <button class="btn ghost sm" onclick="uiBrowse('real')">选择…</button>
             <button class="btn ghost sm" id="ui-shot-front" onclick="uiShot('front')" title="执行 :shot，把主屏截图存到 桌面 logcat 的日期目录 screencap，再回来选择该文件">直接截图</button>
-            <button class="btn ghost sm" id="ui-shot-rear" onclick="uiShot('rear')" title="取投屏页「后排屏」格子的当前帧用于预览；对比请先把截图保存为本地文件">后屏截图</button>
+            <button class="btn ghost sm" id="ui-shot-rear" disabled title="投屏已改为独立 scrcpy 窗口，本按钮停用；需要后屏画面请先 :screencap 截图，再用「选择…」导入">后屏截图（停用）</button>
           </div>
           <div class="ui-line">
             <span class="ui-lbl">透明度</span>
@@ -7058,13 +7076,13 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <div class="ui-line">
             <span class="ui-lbl">结果图路径</span>
             <input class="ui-path" id="ui-result-path" placeholder="点「开始对比」后在本页生成，可导出 PNG" readonly>
-            <span class="ui-lbl">2016车机是否需要打开</span>
+            <span class="ui-lbl">标记为 2016 款车机</span>
             <label class="ui-radio"><input type="radio" name="ui-2016" value="1"> 是</label>
             <label class="ui-radio"><input type="radio" name="ui-2016" value="0" checked> 否</label>
             <span class="ui-note">（记录项，不参与对比运算）</span>
             <div class="spacer"></div>
             <button class="btn primary" onclick="uiCompareRun()">开始对比</button>
-            <button class="btn" id="ui-open-result" onclick="uiOpenResult()" title="把结果图导出为 PNG（等价替代原工具的「打开结果图」）">打开结果图</button>
+            <button class="btn" id="ui-open-result" onclick="uiOpenResult()" title="把对比结果图导出为 PNG 文件">导出结果图</button>
           </div>
         </div>
 
@@ -7250,7 +7268,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
           <div class="mk-row" id="mk-row-single">
             <span class="mk-lbl">包名</span>
             <input class="mk-inp" id="mk-pkg" placeholder="例：com.gxatek.ivi（点右侧按钮可从设备拉取列表）" spellcheck="false">
-            <button class="btn ghost sm" onclick="mkListPkgs()" title="adb shell pm list packages -3，只列第三方应用">列出应用</button>
+            <button class="btn ghost sm" onclick="mkScanApps()" title="adb shell pm list packages -3，只列第三方应用">列出应用</button>
           </div>
 
           <!-- ---------- 多包模式：应用清单 ---------- -->
@@ -7281,10 +7299,10 @@ body[data-navlabels="0"] .filenav-item.active::after{
 
           <!-- ---------- 时长 / 间隔 / 事件数 ---------- -->
           <div class="mk-row">
-            <span class="mk-lbl">时长(分)</span>
+            <span class="mk-lbl">时长（分钟）</span>
             <input class="mk-inp mk-num" id="mk-minutes" type="number" min="1" max="720" value="30"
                    oninput="mkUpdateEstimate()">
-            <span class="mk-lbl">事件间隔(ms)</span>
+            <span class="mk-lbl">事件间隔（毫秒）</span>
             <input class="mk-inp mk-num" id="mk-throttle" type="number" min="50" max="5000" step="50" value="300"
                    oninput="mkUpdateEstimate()">
             <span class="mk-lbl">事件数</span>
@@ -7390,20 +7408,20 @@ body[data-navlabels="0"] .filenav-item.active::after{
           </div>
 
           <div class="mk-row">
-            <span class="mk-hint" id="fb-hint-text">勾选要测的应用，Fastbot 会在这些包之间自由探索。</span>
+            <span class="mk-hint" id="fb-hint-text">勾选要测的应用，Fastbot（字节跳动的遍历引擎）会在这些包之间自由点按探索。</span>
           </div>
 
           <div class="mk-row">
-            <span class="mk-lbl">时长(分)</span>
+            <span class="mk-lbl">时长（分钟）</span>
             <input class="mk-inp mk-num" id="fb-minutes" type="number" min="1" max="720" value="30">
-            <span class="mk-lbl">事件间隔(ms)</span>
+            <span class="mk-lbl">事件间隔（毫秒）</span>
             <input class="mk-inp mk-num" id="fb-throttle" type="number" min="50" max="5000" step="50" value="300">
-            <span class="mk-lbl">Agent</span>
+            <span class="mk-lbl">探索策略</span>
             <div class="mk-seg" id="fb-agent">
               <button type="button" data-agent="reuseq" class="on" onclick="fbSetAgent('reuseq')"
-                      title="复用上次的模型，越跑越快 —— 推荐">复用模型</button>
+                      title="复用上次的模型，越跑越快 —— 推荐">复用上次模型（更快）</button>
               <button type="button" data-agent="robot" onclick="fbSetAgent('robot')"
-                      title="每次都从头遍历，适合首次测新应用">从头遍历</button>
+                      title="每次都从头遍历，适合首次测新应用">每次从头遍历</button>
             </div>
           </div>
           <div class="mk-row">
@@ -7411,17 +7429,17 @@ body[data-navlabels="0"] .filenav-item.active::after{
               <input type="checkbox" id="fb-bugreport" checked> 崩溃时打详细日志（--bugreport）</label>
             <label class="mk-chk" title="保留 /sdcard/fastbot_[包名].fbm，下次跑得更快">
               <input type="checkbox" id="fb-keep-model" checked> 保留遍历模型</label>
-            <span class="mk-lbl">输出目录</span>
-            <span class="mk-lbl">快照</span>
+            <label class="mk-lbl" for="fb-snap">快照间隔（分钟）</label>
             <input class="mk-inp" id="fb-snap" type="number" min="0" max="120" value="10"
-                   placeholder="分钟（0=关）" title="每隔多少分钟抓一次 CPU/内存快照，用于定位变卡的时间点" style="width:110px">
+                   placeholder="0=关" title="每隔多少分钟抓一次 CPU/内存快照，用于定位变卡的时间点" style="width:110px">
             <!-- 2026-11-24：内存吃紧时自动清理并续跑（长跑用） -->
             <label class="mk-chk" title="系统可用内存低于阈值时，force-stop 被测应用 + 清缓存，然后自动开下一轮">
               <input type="checkbox" id="fb-autoclean"> 内存满自动清理续跑
             </label>
-            <span class="mk-lbl">每轮</span>
+            <label class="mk-lbl" for="fb-seg">每轮</label>
             <input class="mk-inp" id="fb-seg" type="number" min="0" max="720" value="0"
                    placeholder="分钟（0=不分段）" title="跑满这么多分钟自动停，避免越跑越卡" style="width:130px">
+            <label class="mk-lbl" for="fb-outdir">输出目录</label>
             <input class="mk-inp" id="fb-outdir" placeholder="留空则用默认 /sdcard/" spellcheck="false">
           </div>
           <!-- 2026-11-25：开始/停止 与 统计 合并成一行（用户要求） -->
@@ -7487,7 +7505,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
                导出/复制统一按纯文本出 —— 三个格式对 QA 场景没有实际价值，
                却占掉工具栏最显眼的位置。diagCopyAll/diagExport 里对 #diag-fmt
                的读取都做了空值兜底，删掉元素不会报错。 -->
-          <button class="btn ghost sm" onclick="diagCopyAll()" title="把所有诊断结果复制到剪贴板">复制全部</button>
+          <button class="btn ghost sm" onclick="diagCopyAll()" title="把所有诊断结果复制到剪贴板">复制报告</button>
           <!-- 2026-11-27（D17）：导出成文件。格式跟左边 #diag-fmt 走（txt/md/json），
                落盘由 C# 的 SaveFileDialog 负责（kind=diagexport）。 -->
           <button class="btn ghost sm" onclick="diagExport()" title="把诊断结果导出成文件（按左侧格式）">导出文件</button>
@@ -7527,7 +7545,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
               <div class="diag-verdict-title" id="diag-verdict-title">诊断结论</div>
               <div class="diag-verdict-sub" id="diag-verdict-sub">正在体检…</div>
             </div>
-            <button class="btn ghost sm" onclick="diagRefresh()" title="重新采集全部信息">重新体检</button>
+            <button class="btn ghost sm" onclick="diagRefresh()" title="重新采集全部信息">重新检测</button>
             <button class="btn ghost sm" onclick="diagCopyAll()" title="复制完整诊断报告">复制报告</button>
           </div>
 
@@ -7589,7 +7607,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
               <button class="diag-copy-card" onclick="event.stopPropagation();diagSaveSnapshot()" title="保存当前环境为新快照">保存快照</button>
             </header>
             <div class="diag-rows" id="diag-rows-hist">
-              <div class="diag-empty">还没有快照</div>
+              <div class="diag-empty">还没有快照。点上方「保存快照」记下当前环境，方便以后对比。</div>
             </div>
           </section>
 
@@ -7608,7 +7626,7 @@ body[data-navlabels="0"] .filenav-item.active::after{
               <button class="diag-copy-card" onclick="event.stopPropagation();diagCopySection('car')" title="复制本块">复制本块</button>
             </header>
             <div class="diag-rows" id="diag-rows-car">
-              <div class="diag-empty">未连接设备</div>
+              <div class="diag-empty">还没连上设备。插好 USB（或连同一 Wi-Fi）后点上方「重新检测」。</div>
             </div>
           </section>
 
@@ -8147,7 +8165,8 @@ var _mk = {
   logcatTimer: 0,    // 定时拉取 crash log 的句柄
   seenCrashSig: {}, // 已上报过的崩溃签名（时间+PID+类型），防重复计数
   restartCount: 0,   // 自动重启次数
-  logOffset: 0,      // 已读到的 crash log 行数（增量拉取，防重复）
+  // 2026-12-06（F12）：logOffset 已删 —— 它宣称做增量拉取，但 mkPollCrashLog 实际全量
+  // 拉 logcat -t 200 再靠 seenCrashSig 去重，这个字段从未被读过，是死字段。
 
   /* ---- 2026-11-22（多包/白名单/黑名单）---- */
   scope: 'white',    // white | black（单包模式 2026-11-22 已删除）
@@ -8183,12 +8202,12 @@ var _mk = {
      正确做法是 monkey 官方的多包白名单 —— 一个进程，事件在包间自由流转。
      这也正是 monkey 设计上支持的多包测试方式。
 
-   ⚠ 黑名单为什么必须配 -p：
-     纯黑名单（不给 -p）= 跑全设备所有第三方应用，排除名单里的。
-     配 -p A 时 = 只在 A 里产生事件，但 A 跳到外部 App（浏览器等）后，
-     名单里的包不会被继续点击 —— 这才是"-p + 黑名单"的有效用法。
-     如果 -p 的包本身在黑名单里，monkey 什么都不会做（逻辑互斥），
-     所以下面会给出提示。
+   ⚠ 黑名单的执行方式（2026-12-06（F10）按实际实现订正）：
+      黑名单模式强制「顺序」：先扫设备全部第三方应用，排除勾选的包后，
+      对剩下的每个包逐个 `monkey -p <pkg> --pkg-blacklist-file` 跑一轮。
+      -p 限定本轮只测这一个包；黑名单文件防止它跳到外部 App 后被继续点击。
+      （纯黑名单「不给 -p 跑全设备」的用法当前未实现 —— 单包模式已删除，
+      黑名单本来就等于「全部第三方 − 排除」的逐个执行。）
    ============================================================================ */
 
 function mkSetScope(v){
@@ -8245,15 +8264,10 @@ function mkUpdateBlackHint(){
     el.style.color = 'var(--text-faint)';
     return;
   }
-  // 检测 -p 的包是否落在黑名单里（逻辑互斥，monkey 会什么都不做）
-  var single = ((document.getElementById('mk-pkg')||{}).value || '').trim();
-  if(single && sel.indexOf(single) >= 0){
-    el.textContent = '⚠ 单包「' + single + '」出现在黑名单里 —— 两者互斥，monkey 将什么都不做。请从黑名单移除它。';
-    el.style.color = 'var(--err)';
-  } else {
-    el.textContent = '已排除 ' + sel.length + ' 个包。monkey 会跑设备上其余所有第三方应用。';
-    el.style.color = 'var(--text-faint)';
-  }
+  // 2026-12-06（F11）：删掉「单包落在黑名单里」的检测 —— 单包模式已删除，#mk-pkg 恒为空，
+  // 那个 if 分支是死代码。黑名单模式现在逐个 -p 跑「全部第三方 − 排除」，不存在单包互斥。
+  el.textContent = '已排除 ' + sel.length + ' 个包。monkey 会跑设备上其余所有第三方应用。';
+  el.style.color = 'var(--text-faint)';
 }
 
 /* ---------- 应用清单：渲染 / 增删 / 勾选 ---------- */
@@ -8481,10 +8495,11 @@ function mkSetVerbose(v){
    pkgOverride：顺序模式下逐个包跑时传入当前包名；不传则用单包输入框的值。
 
    ⚠ 三种范围模式的参数组合（这是最容易踩坑的地方）：
-     single  →  monkey -p <pkg>
-     white   →  monkey --pkg-whitelist-file <file>   （**不能同时给 -p**，否则取交集）
-     black   →  monkey -p <pkg> --pkg-blacklist-file <file>
-                （-p 限定只测目标包；黑名单防止跳到外部 App 后被继续点击） */
+      single  →  monkey -p <pkg>
+      white   →  轮转：monkey --pkg-whitelist-file <file>；顺序：monkey -p <pkg>
+                 （2026-12-06（F1）：顺序模式走 -p 单包，轮转才给文件）
+      black   →  monkey -p <pkg> --pkg-blacklist-file <file>
+                 （-p 限定只测目标包；黑名单防止跳到外部 App 后被继续点击） */
 function mkBuildCmd(pkgOverride){
   var pkg = pkgOverride || ((document.getElementById('mk-pkg') || {}).value || '');
   pkg = String(pkg).trim();
@@ -8501,8 +8516,14 @@ function mkBuildCmd(pkgOverride){
 
   // ---- 包范围 ----
   if(_mk.scope === 'white'){
-    // 白名单：只给文件，不给 -p（给了会取交集，导致只跑第一个包）
-    parts.push('--pkg-whitelist-file', '/sdcard/.mk_white.txt');
+    // 白名单：顺序模式（pkgOverride 非空）时给 -p 单包；轮转模式（无 pkg）才给文件。
+    // 2026-12-06（F1）：原来不管顺序/轮转一律只给文件，顺序模式的 pkgOverride 被丢掉，
+    // 白名单顺序实际上跑的是「文件里的全部包」而不是用户点的那个包。
+    if(pkg){
+      parts.push('-p', pkg);
+    } else {
+      parts.push('--pkg-whitelist-file', '/sdcard/.mk_white.txt');
+    }
   } else if(_mk.scope === 'black'){
     parts.push('-p', pkg);
     parts.push('--pkg-blacklist-file', '/sdcard/.mk_black.txt');
@@ -8619,6 +8640,17 @@ function mkCheckEnv(cb){
     return;
   }
   _mkEnv.pending = cb || null;
+  // 2026-12-06（F7）：探测看门狗。mkStart 在探测完成前把「开始」按钮锁死，一旦 src=5 的
+  // end 回执丢包（设备突然掉线），按钮会永久灰、停止也点不了，只能重开程序。
+  // 8 秒没等到就按「不支持」收尾，让开始按钮解锁、用户能重新点。
+  if(_mkEnv.timer){ clearTimeout(_mkEnv.timer); _mkEnv.timer = 0; }
+  _mkEnv.timer = setTimeout(function(){
+    if(_mkEnv.checked) return;
+    _mkEnv.checked = true;
+    mkLog('✗ 探测超时（8 秒无回包，设备可能掉线）', 'crash');
+    var c2 = _mkEnv.pending; _mkEnv.pending = null;
+    if(c2) c2();
+  }, 8000);
 }
 
 function mkOnEnvLine(text){
@@ -8629,6 +8661,8 @@ function mkOnEnvLine(text){
 }
 
 function mkOnEnvDone(){
+  // 2026-12-06（F7）：探测回包到达，清掉看门狗
+  if(_mkEnv.timer){ clearTimeout(_mkEnv.timer); _mkEnv.timer = 0; }
   _mkEnv.checked = true;
   var cap = [];
   if(_mkEnv.monkey) cap.push('monkey');
@@ -8959,8 +8993,9 @@ function mkOnOut(msg){
   //   CRASH: com.xxx
   //   NOT RESPONDING: com.xxx
   if(low.indexOf('crash:') >= 0 || low.indexOf('// crash') >= 0){
-    _mk.crash++;
-    mkSetStat('mk-st-crash', _mk.crash, true);
+    // 2026-12-06（F5）：这里不再 _mk.crash++ —— monkey 进程退出时 logcat 会把历史崩溃
+    // 一次性吐出来（含之前已计过的），跟 mkOnCrashLogChunk 的精确计数重复，导致总数翻倍。
+    // 统计只以 mkOnCrashLogChunk（按 seenCrashSig 去重）为准，这里仅作日志高亮。
     mkLog(t, 'crash');
     return;
   }
@@ -9103,8 +9138,11 @@ function mkOnCrashLogChunk(lines){
     if(_mk.seenCrashSig[sig]) continue;
     _mk.seenCrashSig[sig] = 1;
 
-    // 只统计被测包（avoid 把别的应用的崩溃算进来）
-    if(_mk.pkg && c.proc && c.proc.indexOf(_mk.pkg) < 0) continue;
+    // 只统计被测包（避免把别的应用的崩溃算进来）。
+    // 2026-12-06（F5）：轮转模式（_mk.exec==='rotate'）一个进程跑白名单里的多个包，
+    // 此时 _mk.pkg 只是最后一个包名，按它过滤会把别的被测包的崩溃漏掉 —— 轮转模式下
+    // 不做包过滤，全量计入；顺序模式（单包）仍按当前包过滤。
+    if(_mk.exec !== 'rotate' && _mk.pkg && c.proc && c.proc.indexOf(_mk.pkg) < 0) continue;
 
     _mk.crashes.push({
       t: c.t, type: c.type || '未知异常', msg: c.msg,
@@ -9142,14 +9180,10 @@ function mkRestartApp(){
   _mk.restartCount++;
   mkLog('↻ 检测到崩溃，自动重启 ' + _mk.pkg + '（第 ' + _mk.restartCount + ' 次）', 'anr');
 
-  // monotonic 方式启动：不等待、失败也不阻塞
-  var cmd = 'shell monkey -p ' + _mk.pkg
-          + ' -c android.intent.category.LAUNCHER 1 2>/dev/null '
-          + '|| shell am start -n $(cmd package resolve-activity --brief ' + _mk.pkg + ' | tail -1)';
-  // 降级设备没有 monkey，直接用 am start
-  if(!_mkEnv.monkey){
-    cmd = 'shell am start -n $(cmd package resolve-activity --brief ' + _mk.pkg + ' | tail -1)';
-  }
+  // 2026-12-06（F8）：原来 monkey 路径是 `monkey -p <pkg> ... 1` —— 那会在启动之外
+  // 额外发 1 个随机事件，重启一次还多按一下，可能刚启动就点进别的界面。重启的目标
+  // 是干净地回到被测应用主界面，直接用 am start 解析启动 Activity 即可；两条分支合并。
+  var cmd = 'shell am start -n $(cmd package resolve-activity --brief ' + _mk.pkg + ' | tail -1)';
   try { post('run', cmd, 7); } catch(e) {}
 }
 
@@ -9292,11 +9326,10 @@ function mkClear(){
   mkSetState('未开始', false);
 }
 
-/* 列出第三方应用（-3 只列第三方，避免一屏几百个系统包） */
-function mkListPkgs(){
-  mkLog('$ pm list packages -3', 'cmd');
-  try { post('run', 'shell pm list packages -3', 4); } catch(e) {}
-}
+/* 2026-12-06（F6）：mkListPkgs 已删除 —— 原来它 post('run', ..., 4) 把 pm list 结果
+   当成 monkey 输出写进日志，既不填清单也不回填包名输入框，是死代码。真正的入口是
+   mkScanApps()（src=8，扫完回填 .mk-row-list 的应用清单），上面的「列出应用」按钮已改
+   指向它。 */
 
 /* ============================================================================
    Fastbot 子页（2026-11-22）
@@ -9393,7 +9426,7 @@ function fbSetScope(v){
   if(hint){
     hint.textContent = n
       ? ('已选 ' + n + ' 个包，Fastbot 会在这些包之间自由探索（多包传多个 -p）。')
-      : '勾选要测的应用，Fastbot 会在这些包之间自由探索。';
+      : '勾选要测的应用，Fastbot（字节跳动的遍历引擎）会在这些包之间自由点按探索。';
   }
   fbRenderList();
 }
@@ -9900,7 +9933,8 @@ function fbWatchdogSample(txt){
   if(memKB > 0) _fbWdLast.mem = memKB;
   if(usePct >= 0) _fbWdLast.freeMB = usePct;
 
-  // 阈值：内存 1.2 GB（车机应用常见上限 1.5~2 GB）或 /sdcard 使用率 90%
+  // 2026-12-06（F9）：阈值是「可用内存 < 800 MB」就触发清理（memKB 单位是 KB，800 即 800 MB）。
+  // 原注释写「1.2 GB」与代码不符；另一路是 /sdcard 使用率 90%（见下方 usePct）。
   if(memKB > 0 && memKB < 800){
     var auto = document.getElementById('fb-autoclean');
     if(auto && auto.checked){
@@ -11591,7 +11625,14 @@ function onMessage(ev){
       /* 2026-11-30：网络模拟的结束回执走专用处理（回读结果决定"是否真的生效"） */
       /* busy 拒绝的回执不带 src，但我们正在等回读时它就是我们的 —— 一并交给 nsOnEnd 重投 */
       if((msg.src === 21 || (msg.busy && _nsStage)) && typeof nsOnEnd === 'function'){ try { nsOnEnd(msg); } catch(e){} break; }
-      endRun(msg);
+      // 2026-12-06（F3）：endRun 之前不分来源无条件调用 —— 内部轮询通道（src=6 崩溃轮询
+      // 每 2 秒一条、src=5/8/10/11/14/15/20/33/35/36 各类探测）的 end 回执会把指令页的
+      // runbar 摘掉、停止按钮禁用、占位行删掉，把「正在跑 monkey/fastbot」的界面误清空，
+      // 还会每 2 秒弹一次「上一条指令仍在执行」。这些内部通道只该走下方各自的 src 专用
+      // 收尾，不碰指令页 runbar；只有用户指令（0 终端 / 1 快捷卡片 / 2 语音 / 3 APK）和
+      // monkey(4) / fastbot(13) 会话本身才需要 endRun。busy 拒绝的回执不带 src（undefined），
+      // 仍要走 endRun 解除互斥。
+      if(msg.src === undefined || (msg.src >= 0 && msg.src <= 4) || msg.src === 13) endRun(msg);
       if(_customRunning) customOnEnd(msg);
       // 2026-11-22（需求）：Monkey 任务结束时收尾（含用户中途停止、或异常退出）。
       // 只认 src=4，避免卡片指令结束时误伤 Monkey 的状态。
@@ -15165,14 +15206,26 @@ function onRootDone(m){
 function cfgExport(){ post('cfgexport'); }
 function cfgImport(){ post('cfgimport'); }
 
+/* 2026-12-03（UI 走查）：原来新提示会直接删掉上一条 —— 连续操作时
+   「先成功、后失败」两条只剩后一条，容易让人以为前一步没做。
+   改成串行队列：最多排 4 条，每条 2.2s，排队显示不互相顶掉。 */
+var _toastQ = [], _toastBusy = false;
 function toast(text, kind){
+  _toastQ.push({ t: text, k: kind });
+  if (_toastQ.length > 4) _toastQ.shift();
+  toastPump();
+}
+function toastPump(){
+  if (_toastBusy || !_toastQ.length) return;
+  _toastBusy = true;
+  var msg = _toastQ.shift();
   var old = document.getElementById('toast');
   if(old && old.parentNode) old.parentNode.removeChild(old);
   var d = document.createElement('div');
   d.id = 'toast';
-  if(kind === 'err') d.className = 't-err';
-  else if(kind === 'ok') d.className = 't-ok';
-  d.textContent = text;
+  if(msg.k === 'err') d.className = 't-err';
+  else if(msg.k === 'ok') d.className = 't-ok';
+  d.textContent = msg.t;
   document.body.appendChild(d);
   // 下一帧加 show 触发过渡
   requestAnimationFrame(function(){ d.classList.add('show'); });
@@ -15180,8 +15233,10 @@ function toast(text, kind){
     d.classList.remove('show');
     setTimeout(function(){
       if(d.parentNode) d.parentNode.removeChild(d);
+      _toastBusy = false;
+      toastPump();
     }, 250);
-  }, 1800);
+  }, 2200);
 }
 
 /* 运行状态 chip：任何页签都能看到"还在跑"，点一下就停。
@@ -18022,7 +18077,14 @@ function apkAct(act){
   var tgt = apkTarget();                     // T7：输入框优先
   if(!tgt){ toast('先选一个应用，或直接输入包名'); return; }
   if(!apkFind(tgt) && !apkPkgOk(tgt)){ toast('包名要写成 com.example.app 这种带点的形式'); return; }
-  var label = act === 'clear' ? '清理数据'
+  /* 2026-12-03：按用户要求**不加二次确认**——和「卸载 APK」的既定取舍一致，
+     QA 批量验收时每条操作都要多点一次弹窗，比误点更费时间。
+     后果改成在按钮上写清楚：按钮名「清除应用数据」+ title 说明 pm clear 等同重装。 */
+  apkActGo(act, tgt);
+}
+
+function apkActGo(act, tgt){
+  var label = act === 'clear' ? '清除数据'
             : (act === 'kill' ? '关闭进程'
             : (act === 'uninstall' ? '卸载APK' : '导出APK'));
   var a = apkFind(tgt);
@@ -19413,6 +19475,14 @@ function fsDialog(title, opts, onOk){
       if (ev.key === 'Escape') { ev.preventDefault(); close(); }
     };
     setTimeout(function(){ try { input.focus(); input.select(); } catch (e) {} }, 30);
+  } else {
+    /* 2026-12-03：删除确认没有输入框，键盘监听原来根本没绑上 ——
+       Esc/Enter 失效、焦点留在背景按钮。这里补上键盘监听并聚焦确认键。 */
+    wrap.addEventListener('keydown', function(ev){
+      if (ev.key === 'Enter') { ev.preventDefault(); okBtn.click(); }
+      if (ev.key === 'Escape') { ev.preventDefault(); close(); }
+    });
+    setTimeout(function(){ try { okBtn.focus(); } catch (e) {} }, 30);
   }
 }
 
@@ -19904,12 +19974,11 @@ function uiShot(which){
     toast('已执行 :shot，截图在 桌面 logcat 的日期目录 screencap，请点「选择…」把它选为实景图');
     return;
   }
-  // 后屏截图：取投屏页「后排屏」格子的当前帧用于预览
-  var img = document.getElementById('cast-img-2');
-  if(!img || !_cast.on[2] || !img.getAttribute('src')){
-    toast('请先在投屏页开启「后排屏」，再回来取帧');
-    return;
-  }
+  // 2026-12-02（代码规范审查 P1）：这里原本去取 #cast-img-2，但这份页面里
+  // 既没有该 id、也没有 _cast 对象（投屏页已不在页面里），所以旧代码永远只走到
+  // "请先在投屏页开启「后排屏」"那条 toast，等于谎报原因。保留按钮，把话说清楚。
+  toast('后屏截图已不可用：投屏改为独立 scrcpy 窗口，请用 :screencap 截图后点「选择…」');
+  return;
   var ri = document.getElementById('ui-real-img');
   var src = img.getAttribute('src');
   if(ri) ri.src = src;
@@ -21432,8 +21501,9 @@ var HELP_SECS = [
     '<p>支持直接贴 Windows 路径（会走 push），也支持中文指令（如「截图」「导出日志」）。</p>' +
     '<p>输出区按等级着色：V 紫 / D 蓝 / I 绿 / W 橙 / E 红，一眼能扫到错误。</p>' },
 
-  { id: 'file', title: '5. 文件页', html:
+  { id: 'file', title: '5. 文件页（含 4 个子视图）', html:
     '<h3>文件页</h3>' +
+    '<p>页内顶部有四个子视图：<b>文件互传</b>（本节）/ <b>UI 对比</b> / <b>文本阅读</b> / <b>H5 管理</b>，点子导航切换。另外三个见第 6、7 节。</p>' +
     '<p>左边电脑、右边设备，<span class="hi">把文件从一侧拖到另一侧即可复制</span>（拖到文件夹行上=复制进该目录）。</p>' +
     '<ul><li><b>⇄ 按钮</b>：一键左右换边（设备在左、电脑在右），习惯哪边就是哪边。</li>' +
     '<li><b>列宽</b>：拖动表头「名称 / 大小 / 时间」之间的分隔线调整列宽，双击分隔线恢复默认。</li>' +
@@ -21442,17 +21512,17 @@ var HELP_SECS = [
     '<p>复制过程有进度条，可随时「取消复制」。</p>' },
 
 
-  { id: 'ui', title: '7. UI 对比页', html:
-    '<h3>UI 对比页</h3>' +
+  { id: 'ui', title: '6. UI 对比（文件页 → UI 对比）', html:
+    '<h3>UI 对比</h3>' +
     '<p>把设计稿和实机截图叠在一起比对，全部本地运算，不上传任何图片。</p>' +
     '<ol><li>选「设计图」和「实景图」（PNG/JPG），也可以「直接截图」从设备抓一帧。</li>' +
     '<li>调「透明度」让两层对齐；勾「标记差异」会用红块标出超过阈值的像素。</li>' +
     '<li>「差异阈值」越大越宽松（默认 30 / 255）。</li>' +
-    '<li>点「开始对比」生成结果图；「打开结果图」导出 PNG。</li></ol>' +
+    '<li>点「开始对比」生成结果图；「导出结果图」把它存成 PNG。</li></ol>' +
     '<p>没有结果图时结果区显示空态，不会出现破图。</p>' },
 
-  { id: 'text', title: '8. 文本页', html:
-    '<h3>文本页</h3>' +
+  { id: 'text', title: '7. 文本阅读（文件页 → 文本阅读）', html:
+    '<h3>文本阅读</h3>' +
     '<p>内置一个轻量文本编辑器，用来现场改 ini / 脚本 / json，不用来回切记事本。</p>' +
     '<ul><li><b>多文档</b>：可以同时开多个文件，页签上有圆点=未保存。</li>' +
     '<li><b>打开 / 保存 / 另存为</b>：保留原文件的编码（UTF-8 / UTF-8 BOM / GBK / UTF-16 LE）' +
@@ -21463,7 +21533,7 @@ var HELP_SECS = [
     '<li><b>状态栏</b>：行、列、选中字符数、总长度、编码、换行符。</li></ul>' +
     '<p>单文件上限 2 MB；超出会提示并只载入前 2 MB。</p>' },
 
-  { id: 'custom', title: '9. 自定义指令', html:
+  { id: 'custom', title: '8. 自定义指令', html:
     '<h3>自定义指令</h3>' +
     '<p>指令页左侧第 7 组「自定义」，把一串 adb 命令存成一张卡片，一键按顺序执行。</p>' +
     '<h4>新建</h4><p>填名称（必填）、说明（选填，不填就不显示）、命令（支持多行，一行一条）。</p>' +
@@ -21474,25 +21544,28 @@ var HELP_SECS = [
     '<ol><li>第一行必须是 adb 命令，不能是节点。</li>' +
     '<li>节点之间必须隔一条 adb 命令（不能连续两个节点）。</li>' +
     '<li>加节点时，它上面那条命令不能是空的。</li></ol>' +
-    '<p>执行时某条失败<b>不会中止</b>：跳过它继续跑，失败的原生报错照常进输出区。' +
+    '<p>执行时按你选的<b>失败策略</b>走：默认「失败继续」——跳过失败的那一步，接着跑后面的；' +
+    '选「失败中止」——立刻停下，已完成步骤的结果保留。失败步骤的原生报错照常进输出区。' +
     '全部跑完弹一条汇总：成功 N / 失败 M。</p>' },
 
-  { id: 'settings', title: '10. 设置', html:
+  { id: 'settings', title: '9. 设置', html:
     '<h3>设置</h3>' +
     '<p>右上角齿轮打开。这里集成全部外观项：</p>' +
     '<ul><li><b>主题</b>：黑夜 / 白天 / 护眼。标题栏、顶栏、卡片、弹窗全部跟随（自绘标题栏，不再有黑色边条）。</li>' +
-    '<li><b>强调色</b>：红黄蓝白紫黑绿橙粉 9 色，只改按钮 / 进度条 / 滑块 / 选中态，不动背景明暗。</li>' +
+    '<li><b>强调色</b>：蓝 / 青 / 青绿 / 薄荷 / 绿 / 黄 / 橙 / 红 / 粉 / 紫 / 靛 / 棕 / 石墨 / 纯白 / 米白 / 玻璃 共 16 色，只改按钮 / 进度条 / 滑块 / 选中态，不动背景明暗。</li>' +
     '<li><b>字体</b>：内置 Inter、JetBrains Mono（OFL 开源，离线可用），以及系统自带的黑体、楷体、宋体、等线、' +
     'Noto Sans SC；也可以选「自定义」填任意已安装字体名。<b>全局生效</b>（含标题栏与帮助）。</li>' +
     '<li><b>关闭应用</b>：有未保存文本会先问一句。</li></ul>' +
     '<p>所有偏好写在 exe 同目录的 <code>adb_log_export.ini</code>（<code>theme=</code> <code>accent=</code> <code>prefs=</code>），' +
     '换机器把 ini 一起拷走即可。</p>' },
 
-  { id: 'keys', title: '11. 快捷键', html:
+  { id: 'keys', title: '10. 快捷键', html:
     '<h3>快捷键</h3>' +
     '<table><tr><th>快捷键</th><th>作用</th></tr>' +
     '<tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd></td><td>指令页搜索</td></tr>' +
-    '<tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>6</kbd></td><td>切页签：指令 / 终端 / 文件 / 投屏 / UI / 文本</td></tr>' +
+    '<tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>3</kbd></td><td>切页签：指令 / 终端 / 文件</td></tr>' +
+    '<tr><td><kbd>Ctrl</kbd>+<kbd>4</kbd></td><td>指令页 → Scrcpy投屏分组</td></tr>' +
+    '<tr><td><kbd>Ctrl</kbd>+<kbd>5</kbd> / <kbd>6</kbd></td><td>文件页 → UI 对比 / 文本阅读</td></tr>' +
     '<tr><td><kbd>Ctrl</kbd>+<kbd>L</kbd></td><td>终端清屏</td></tr>' +
     '<tr><td><kbd>↑</kbd>/<kbd>↓</kbd></td><td>终端历史命令</td></tr>' +
     '<tr><td><kbd>Ctrl</kbd>+<kbd>N</kbd></td><td>文本页新建</td></tr>' +
@@ -22529,12 +22602,36 @@ function v12OnMessage(msg){
   }
 })();
 
+/* 2026-12-03（UI 走查）：Esc 原来只关帮助与设置，关于 / 本机信息 / 导出路径 /
+   自定义指令 / APK 管理 / 文件弹窗 / 确认框都按不动。改成按层级逐层关：
+   最上面的浮层先关，关掉一层就停（不一次全关）。 */
 document.addEventListener('keydown', function (ev){
   if (ev.key !== 'Escape') return;
-  var hm = $v12('help-mask');
-  if (hm && hm.style.display === 'flex') { closeHelp(); ev.stopPropagation(); return; }
-  var sm = $v12('set-mask');
-  if (sm && sm.style.display === 'flex') { closeSettings(); ev.stopPropagation(); return; }
+  function vis(id){
+    var el = $v12(id);
+    if (!el) return null;
+    var d = el.style.display;
+    if (d && d !== 'none') return el;
+    try { if (getComputedStyle(el).display !== 'none') return el; } catch (e) {}
+    return null;
+  }
+  var layers = [
+    ['help-mask', function(){ closeHelp(); }],
+    ['set-mask', function(){ closeSettings(); }],
+    ['cf-mask', function(){ var c = document.getElementById('cf-cancel'); if (c) c.click(); }],
+    ['op-backdrop', function(){ closeOutPath(); }],
+    ['custom-mgr', function(){ closeCustomMgr(); }],
+    ['apk-mgr', function(){ closeApkMgr(); }],
+    ['fs-modal', function(){ var m = document.getElementById('fs-modal'); if (m && m.parentNode) m.parentNode.removeChild(m); }],
+    ['cm-prompt', function(){ cmPromptCancel(); }]
+  ];
+  for (var i = 0; i < layers.length; i++) {
+    var el = vis(layers[i][0]);
+    if (!el) continue;
+    try { layers[i][1](); } catch (e) {}
+    ev.stopPropagation();
+    return;
+  }
 });
 
 document.addEventListener('DOMContentLoaded', function (){
@@ -25451,13 +25548,12 @@ document.addEventListener('pointerdown', function(e){
 }, true);
 
 var _geeaLast = '';
+/* 2026-12-03（UI 走查）：原来把调试串写进 #tb-sub 和 document.title，
+   点一次齿轮标题栏就永久多一段英文残留（点几次变几串，长串还会把设备点
+   和窗口按钮往右挤）。调试信息只留在内存和 console，界面不再显示。 */
 function _geeaDebug(t){
   _geeaLast = t;
-  try {
-    var sub = document.getElementById('tb-sub');
-    if (sub) sub.textContent = t;
-    document.title = 'adb_Tool · ' + t;
-  } catch (e) {}
+  try { if (window.console && console.debug) console.debug('[geea] ' + t); } catch (e) {}
 }
 
 function qcardOutPath(j){

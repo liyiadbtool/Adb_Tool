@@ -382,8 +382,15 @@ namespace AdbLogExport
             if (o2.Trim().Length > 0) Hint("  " + FirstLine(o2).Trim());
 
             Info("⑤ 关系统自动时间 / 自动时区");
-            ShellCapture("shell settings put global auto_time 0");
-            ShellCapture("shell settings put global auto_time_zone 0");
+            /* 2026-12-02（代码规范审查 P0-3）：这里原来写 "shell settings put …"，
+               而 ShellCall 自己已拼 "shell …"，设备侧实际执行 `shell shell settings put`
+               → sh: shell: not found，自动时间从未关上，恢复按钮同样无效。 */
+            int rc5 = 0, rc6 = 0;
+            string s5 = ShellCapture("settings put global auto_time 0", out rc5);
+            if (rc5 != 0) Warn("  ⚠ 关自动时间失败（rc=" + rc5 + "）：" + FirstLine(s5).Trim());
+            string s6 = ShellCapture("settings put global auto_time_zone 0", out rc6);
+            if (rc6 != 0) Warn("  ⚠ 关自动时区失败（rc=" + rc6 + "）：" + FirstLine(s6).Trim());
+            if (rc5 == 0 && rc6 == 0) Hint("  已关闭（终端敲 settings get global auto_time 可回读确认）");
 
             Blank();
             Ok("前置完成。现在可以直接改时间，或点「设置时间」输一个时间");
@@ -473,8 +480,12 @@ namespace AdbLogExport
             if (o2.Trim().Length > 0) Hint("  " + FirstLine(o2).Trim());
 
             Info("③ 恢复系统自动时间 / 自动时区");
-            ShellCapture("shell settings put global auto_time 1");
-            ShellCapture("shell settings put global auto_time_zone 1");
+            // 2026-12-02（P0-3）：同上，去掉重复的 "shell " 前缀并检查 rc
+            int rc7 = 0, rc8 = 0;
+            string s7 = ShellCapture("settings put global auto_time 1", out rc7);
+            if (rc7 != 0) Warn("  ⚠ 恢复自动时间失败（rc=" + rc7 + "）：" + FirstLine(s7).Trim());
+            string s8 = ShellCapture("settings put global auto_time_zone 1", out rc8);
+            if (rc8 != 0) Warn("  ⚠ 恢复自动时区失败（rc=" + rc8 + "）：" + FirstLine(s8).Trim());
 
             Blank();
             Ok("✓ 已恢复。设备会自行通过网络校时");
@@ -542,15 +553,29 @@ namespace AdbLogExport
             return ((o ?? "") + (e ?? "")).Trim();
         }
 
+        /* 2026-12-02（代码规范审查 P0-3）：原来只有一个 string 出口，
+           失败被 catch 成空串，调用方无法区分“设备回了空”和“命令根本没跑成”。
+           这里加一个带 rc 的重载，四个 settings 调用用它并据 rc 报错。 */
         private static string ShellCapture(string cmd)
         {
+            int rc = 0;
+            return ShellCapture(cmd, out rc);
+        }
+
+        private static string ShellCapture(string cmd, out int rc)
+        {
             string o = "", e = "";
+            rc = -1;
             try
             {
-                ShellCall(CUR, cmd, out o, out e);
+                rc = ShellCall(CUR, cmd, out o, out e);
                 return ((o ?? "") + (e ?? "")).Trim();
             }
-            catch { return ""; }
+            catch (Exception ex)
+            {
+                Trace("ShellCapture 失败: " + cmd + " -> " + ex.Message);
+                return "";
+            }
         }
 
         // 正则取第一个分组

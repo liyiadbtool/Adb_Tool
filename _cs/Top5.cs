@@ -145,15 +145,23 @@ namespace AdbLogExport
                 try
                 {
                     var self = System.Diagnostics.Process.GetCurrentProcess();
-                    double cpuMs = self.TotalProcessorTime.TotalMilliseconds;
-                    double lifeMs = (DateTime.Now - self.StartTime).TotalMilliseconds;
-                    if (lifeMs < 1) lifeMs = 1;
-                    double avgPct = cpuMs / (lifeMs * cores) * 100.0;
-                    if (avgPct < 0) avgPct = 0;
-                    if (avgPct > 100) avgPct = 100;
-                    sb.Append(",\"selfCpu\":").Append(F1(avgPct));
-                    sb.Append(",\"selfMem\":").Append(F1(self.WorkingSet64 / 1048576.0));
-                    try { self.Dispose(); } catch { }
+                    // 2026-12-02（代码规范审查 P2）：Dispose 原来写在 try 里，StartTime /
+                    // WorkingSet64 抛（权限受限）时这一句就跳过，句柄要等终结器。
+                    try
+                    {
+                        double cpuMs = self.TotalProcessorTime.TotalMilliseconds;
+                        double lifeMs = (DateTime.Now - self.StartTime).TotalMilliseconds;
+                        if (lifeMs < 1) lifeMs = 1;
+                        double avgPct = cpuMs / (lifeMs * cores) * 100.0;
+                        if (avgPct < 0) avgPct = 0;
+                        if (avgPct > 100) avgPct = 100;
+                        sb.Append(",\"selfCpu\":").Append(F1(avgPct));
+                        sb.Append(",\"selfMem\":").Append(F1(self.WorkingSet64 / 1048576.0));
+                    }
+                    finally
+                    {
+                        try { self.Dispose(); } catch { }
+                    }
                 }
                 catch { }
                 sb.Append(",\"totalCpu\":").Append(totalCpu < 0 ? "null" : F1(totalCpu));
@@ -189,24 +197,10 @@ namespace AdbLogExport
             }
         }
 
-        // 极简 JSON 字符串转义（Diag.cs 不是 GuiWeb，拿不到那边的 Json()）
+        // 2026-12-02（P2-16）：改用 Util.JsonStr，控制字符现在也是 \uXXXX 而不是空格
         private static string Json(string v)
         {
-            if (v == null) return "\"\"";
-            StringBuilder b = new StringBuilder("\"");
-            for (int i = 0; i < v.Length; i++)
-            {
-                char c = v[i];
-                if (c == '"') b.Append("\\\"");
-                else if (c == '\\') b.Append("\\\\");
-                else if (c == '\n') b.Append("\\n");
-                else if (c == '\r') b.Append("\\r");
-                else if (c == '\t') b.Append("\\t");
-                else if (c < ' ') b.Append(' ');
-                else b.Append(c);
-            }
-            b.Append('"');
-            return b.ToString();
+            return Util.JsonStr(v);
         }
 
         // 异常摘要：只留首句（Diag.cs 里那个是私有的，这里自带一份）

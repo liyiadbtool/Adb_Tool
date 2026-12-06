@@ -76,6 +76,10 @@ namespace AdbLogExport.Gui
   }catch(e){}
   P('tabSwitchable',okc);
   P('cards',document.querySelectorAll('.qcard').length);
+  // 2026-12-02（P2-23）：原来这里根本没有 castCells 这个键，C# 端 Int() 拿不到
+  // 一律按 0 处理，于是「投屏页已删除（无 cast-grid）」恒真 —— 而实际上
+  // ui.html 的 #cast-grid 里还挂着 6 张屏卡。改成如实数按钮数量。
+  P('castCells',document.querySelectorAll('#cast-grid .crow').length);
   // 输出区与输入框只在「终端」页可见；页面隐藏时 getBoundingClientRect 全为 0，
   // 所以必须先切到终端页再量（第一次跑就踩了：ratio=0 / inputW=0）。
   switchTab('cmd');
@@ -156,8 +160,10 @@ namespace AdbLogExport.Gui
             Check("六个页面容器都存在", pages == 6, "pages=" + pages);
             Check("六个页签都能切换（且互斥）", switchable == 6, "switchable=" + switchable + "/6");
             Check("指令卡片已渲染（>=20 张）", cards >= 20, "cards=" + cards);
-            // A31：投屏页删除，六格断言随之下线（改为确认不再有 #cast-grid）
-            Check("投屏页已删除（无 cast-grid）", cells == 0, "castCells=" + cells);
+            // 2026-12-02（P2-23）：原来断言「投屏页已删除」并读一个页面根本不发的
+            // castCells 假数据，恒真且与实际页面不符。改为如实断言当前 6 张屏卡都在；
+            // 等投屏页真的删掉时，这条会红，提醒同步改掉（而不是静默通过）。
+            Check("投屏页 6 张屏卡都在（cast-grid .crow）", cells == 6, "castCells=" + cells);
 
             // ---- 布局 ----
             Check("输出区占主区 >= 55%", ratio >= 0.55, "ratio=" + ratio.ToString("0.000"));
@@ -218,6 +224,9 @@ namespace AdbLogExport.Gui
 
         // ---------------- 解析 k=v|k=v ----------------
 
+        // 2026-12-02（P2-22）：原来用四次 Replace 串联解密转义，顺序一错语义就错
+        // （payload 里真出现 `\\n` 时，先替换 `\n` 会把它变成换行）。
+        // 改成一次性单遍扫描：遇到反斜杠时按下一个字符决定输出什么。
         private static string Unescape(string s)
         {
             if (s == null) return "";
@@ -225,8 +234,39 @@ namespace AdbLogExport.Gui
             // ExecuteScriptAsync 返回的是 JSON 字符串：外层带引号，内部引号是 \"
             if (s.Length >= 2 && s[0] == '"' && s[s.Length - 1] == '"')
                 s = s.Substring(1, s.Length - 2);
-            s = s.Replace("\\\"", "\"").Replace("\\n", "\n").Replace("\\r", "").Replace("\\\\", "\\");
-            return s;
+
+            StringBuilder b = new StringBuilder(s.Length);
+            int i = 0;
+            while (i < s.Length)
+            {
+                char c = s[i];
+                if (c != '\\' || i + 1 >= s.Length)
+                {
+                    b.Append(c);
+                    i++;
+                    continue;
+                }
+
+                char n = s[i + 1];
+                if (n == '"') { b.Append('"'); i += 2; }
+                else if (n == '\\') { b.Append('\\'); i += 2; }
+                else if (n == 'n') { b.Append('\n'); i += 2; }
+                else if (n == 'r') { i += 2; }                 // 老版本把 \r 直接丢掉，保持
+                else if (n == 't') { b.Append('\t'); i += 2; }
+                else if (n == '/') { b.Append('/'); i += 2; }
+                else if (n == 'u' && i + 5 < s.Length)
+                {
+                    int code;
+                    if (int.TryParse(s.Substring(i + 2, 4), System.Globalization.NumberStyles.HexNumber, null, out code))
+                    {
+                        b.Append((char)code);
+                        i += 6;
+                    }
+                    else { b.Append(c); i++; }
+                }
+                else { b.Append(c); i++; }
+            }
+            return b.ToString();
         }
 
         private static Dictionary<string, string> Parse(string s)

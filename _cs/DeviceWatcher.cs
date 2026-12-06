@@ -50,7 +50,16 @@ namespace AdbLogExport
 
             // 当前已知的"在线设备集合"。用来识别"从无到有"的跃迁。
             // 只在监听线程里读写，不需要加锁。
-            private static string _lastOnline = "";
+            // 2026-12-02（P2-18）：监听线程与重连线程都会碰这个值，原注释说"不需要加锁"，
+            // 但跨线程读写一个 String 只是"不会崩"，读到半新半旧是可能的。
+            // 这里保持调用点写法不变（仍然叫 _lastOnline），改成带锁的属性，读写都串行。
+            private static readonly object _lockOnline = new object();
+            private static string _lastOnlineRaw = "";
+            private static string _lastOnline
+            {
+                get { lock (_lockOnline) { return _lastOnlineRaw; } }
+                set { lock (_lockOnline) { _lastOnlineRaw = value == null ? "" : value; } }
+            }
 
             // 防重入
             private static volatile bool _reconnecting = false;

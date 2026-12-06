@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 //  GuiWeb.cs - WebView2 版界面外壳（v8.2）
 //
 //  UI 从 WinForms 换成 WebView2 内嵌 HTML（ui.html），彻底解决 GDI+ 做不出
@@ -2236,6 +2236,8 @@ namespace AdbLogExport.Gui
             // 流式输出在线程池线程上回调，CUR_SLOT 在那里恒为 0；
             // AdbCallStream 通过这个旁路把"这一行属于哪个槽"带过来。
             App.GUI_SLOT_HOOK = delegate(int slot) { GuiSink.SlotHint = slot; };
+            // 2026-12-06（F2）：来源通道旁路，与 GUI_SLOT_HOOK 平行。
+            App.GUI_SRC_HOOK = delegate(int src) { GuiSink.SrcHint = src; };
             // 后台能力（设备监听/自动重连）的轨迹写进 gui_trace.log：
             // 这类问题没法靠界面复现，只能靠日志定位。
             App.TRACE_HOOK = delegate(string m) { GuiEntry.Trace(m); };
@@ -2327,7 +2329,7 @@ namespace AdbLogExport.Gui
                     int slot = l.Slot;
                     if (slot < 0 || slot >= MAX_SLOT) slot = 0;
                     sb.Append("{\"level\":").Append(l.Level)
-                      .Append(",\"src\":").Append(_cmdSource[slot])
+                      .Append(",\"src\":").Append(l.Src)
                       .Append(",\"slot\":").Append(slot)
                       .Append(",\"text\":").Append(Json(l.Text))
                       .Append('}');
@@ -2335,7 +2337,9 @@ namespace AdbLogExport.Gui
                 sb.Append("]}");
                 PushOnUi(sb.ToString());
             }
-            catch { }
+            // 2026-12-02（P1-6）：原来是空 catch —— 整批输出会静默丢掉，用户只看到
+            // “日志突然不动了”，连一条错误都没有。至少留一条 Dump。
+            catch (Exception ex) { GuiEntry.Dump("PushLines", ex); }
         }
 
         // ---------------- 性能埋点 ----------------
@@ -2554,29 +2558,17 @@ namespace AdbLogExport.Gui
                     break;
 
                 case "pickadb":
+                    PickOnStaThread("pickadb", "adbfile", delegate()
                     {
-                        Thread thAdb = new Thread(new ThreadStart(delegate()
+                        using (var dlg = new System.Windows.Forms.OpenFileDialog())
                         {
-                            string picked = "";
-                            try
-                            {
-                                using (var dlg = new System.Windows.Forms.OpenFileDialog())
-                                {
-                                    dlg.Title = "选择 adb.exe（留空取消）";
-                                    dlg.Filter = "adb (adb.exe)|adb.exe|所有文件 (*.*)|*.*";
-                                    dlg.CheckFileExists = true;
-                                    if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                                        picked = dlg.FileName;
-                                }
-                            }
-                            catch (Exception ex) { GuiEntry.Dump("pickadb", ex); }
-                            if (!string.IsNullOrEmpty(picked))
-                                PushOnUi("{\"kind\":\"adbfile\",\"data\":" + Json(picked) + "}");
-                        }));
-                        thAdb.SetApartmentState(ApartmentState.STA);
-                        thAdb.IsBackground = true;
-                        thAdb.Start();
-                    }
+                            dlg.Title = "选择 adb.exe（留空取消）";
+                            dlg.Filter = "adb (adb.exe)|adb.exe|所有文件 (*.*)|*.*";
+                            dlg.CheckFileExists = true;
+                            return dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK
+                                   ? dlg.FileName : "";
+                        }
+                    });
                     break;
 
                 case "logclean":
@@ -2598,7 +2590,8 @@ namespace AdbLogExport.Gui
                                 root = System.IO.Path.Combine(
                                     Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "logcat");
                             Directory.CreateDirectory(root);
-                            System.Diagnostics.Process.Start("explorer.exe", "\"" + root + "\"");
+                            // 2026-12-02（代码规范审查 P2）：路径按参数规则转义 + 还句柄
+                            using (System.Diagnostics.Process sp3 = System.Diagnostics.Process.Start("explorer.exe", Util.QuoteArg(root))) { }
                         }
                         catch (Exception ex) { GuiEntry.Dump("openfolder", ex); }
                     }
@@ -2606,33 +2599,19 @@ namespace AdbLogExport.Gui
 
                 case "pickdir":
                     {
-                        try
+                        string init = GetField(json, "path");
+                        PickOnStaThread("pickdir", "outpathdir", delegate()
                         {
-                            string init = GetField(json, "path");
-                            Thread thPick = new Thread(new ThreadStart(delegate()
+                            using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
                             {
-                                string picked = "";
-                                try
-                                {
-                                    using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
-                                    {
-                                        dlg.Description = "选择导出目录";
-                                        dlg.ShowNewFolderButton = true;
-                                        if (!string.IsNullOrEmpty(init) && System.IO.Directory.Exists(init))
-                                            dlg.SelectedPath = init;
-                                        if (dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                                            picked = dlg.SelectedPath;
-                                    }
-                                }
-                                catch (Exception ex) { GuiEntry.Dump("pickdir", ex); }
-                                if (!string.IsNullOrEmpty(picked))
-                                    PushOnUi("{\"kind\":\"outpathdir\",\"data\":" + Json(picked) + "}");
-                            }));
-                            thPick.SetApartmentState(ApartmentState.STA);
-                            thPick.IsBackground = true;
-                            thPick.Start();
-                        }
-                        catch (Exception ex) { GuiEntry.Dump("pickdir-start", ex); }
+                                dlg.Description = "选择导出目录";
+                                dlg.ShowNewFolderButton = true;
+                                if (!string.IsNullOrEmpty(init) && System.IO.Directory.Exists(init))
+                                    dlg.SelectedPath = init;
+                                return dlg.ShowDialog() == System.Windows.Forms.DialogResult.OK
+                                       ? dlg.SelectedPath : "";
+                            }
+                        });
                     }
                     break;
 
@@ -3563,12 +3542,10 @@ namespace AdbLogExport.Gui
                         string cpass = GetField(json, "pass");
                         string csu = GetField(json, "su");
 
-                        // 凭据落 ini（只在本机；密码不回显、不进日志）
+                        // 芯片/主机/用户落 ini（只在本机）；口令不落盘（AGENTS §7），只在本次会话内存里用
                         if (cchip != null && cchip.Length > 0) App.SaveClusterIni("clu_chip", cchip);
                         if (chost != null && chost.Length > 0) App.SaveClusterIni("clu_host", chost);
                         if (cuser != null && cuser.Length > 0) App.SaveClusterIni("clu_user", cuser);
-                        if (cpass != null && cpass.Length > 0) App.SaveClusterIni("clu_pass", cpass);
-                        if (csu != null && csu.Length > 0) App.SaveClusterIni("clu_su", csu);
 
                         Thread thC = new Thread(delegate()
                         {
@@ -3698,11 +3675,10 @@ namespace AdbLogExport.Gui
                         {
                             try
                             {
-                                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                                {
-                                    FileName = u,
-                                    UseShellExecute = true
-                                });
+                                // 2026-12-02（代码规范审查 P2）：Process 对象持有句柄，用完要还
+                                System.Diagnostics.Process sp = System.Diagnostics.Process.Start(
+                                    new System.Diagnostics.ProcessStartInfo { FileName = u, UseShellExecute = true });
+                                if (sp != null) { try { sp.Dispose(); } catch { } }
                                 PushOnUi("{\"kind\":\"toast\",\"ok\":true,\"text\":"
                                        + Json("已在浏览器打开") + "}");
                             }
@@ -4340,6 +4316,7 @@ namespace AdbLogExport.Gui
                         // CUR_SLOT 是全局的，可能残留着上一次快捷指令的槽位号，
                         // 不重置的话自动重连的输出会跑到快捷指令的反馈窗口里去。
                         App.CUR_SLOT = 0;
+                        App.CUR_SRC = 0;   // 2026-12-06（F2）：同理，重连输出标 src=0 走指令页
                         try { App.RetrySoftForWatch(); }
                         catch { return false; }
 
@@ -4542,7 +4519,7 @@ namespace AdbLogExport.Gui
                     PushEcho(cmd, slot);
                     PushBegin(slot);
                     App.Fail("设备不在线，命令未执行");
-                    PushEnd(false, 0, slot);
+                    PushEnd(false, 0, slot, source, cmd);
                     return;
                 }
                 /* 2026-11-26（性能）：3 秒内刚有 adb 成功返回，就跳过 1.2 秒探测。
@@ -4558,7 +4535,7 @@ namespace AdbLogExport.Gui
                     PushBegin(slot);
                     App.Warn("设备未连接，命令未执行（快判 1.2 秒）");
                     App.Hint("输入 :r 重连，或 :devices 看端口");
-                    PushEnd(false, 0, slot);
+                    PushEnd(false, 0, slot, source, cmd);
                     return;
                 }
             }
@@ -4589,6 +4566,7 @@ namespace AdbLogExport.Gui
             {
                 // 需求1：标记当前 worker 线程的槽位，GuiSink 据此给输出行打槽位标记
                 App.CUR_SLOT = slot;
+                App.CUR_SRC = source;    // 2026-12-06（F2）：每个 worker 各持一份来源通道
                 App.PERSIST_CHANNEL = persistCmd;   // 长驻命令只记独立引用，不占槽位表
 
                 bool ok = true;
@@ -4611,7 +4589,7 @@ namespace AdbLogExport.Gui
 
                 try
                 {
-                    BeginInvoke((MethodInvoker)delegate { PushEnd(ok, ms, slot); });
+                    BeginInvoke((MethodInvoker)delegate { PushEnd(ok, ms, slot, source, cmd); });
                 }
                 catch
                 {
@@ -4717,10 +4695,11 @@ namespace AdbLogExport.Gui
                 || t.Contains("monkey ")
                 || t.Contains("logcat -f")
                 || t.Contains("scrcpy-server")
-                || t.Contains("app_process");
+                || t.Contains("app_process")
+                || t.Contains("while [ $i -lt"); // 2026-12-06（F4）：uiautomator/input 降级引擎是 while 循环，也得当长驻命令，否则整轮占住 slot 0
         }
 
-        private void PushEnd(bool ok, long ms, int slot)
+        private void PushEnd(bool ok, long ms, int slot, int src, string cmd)
         {
             _busy[slot] = false;
 
@@ -4730,11 +4709,11 @@ namespace AdbLogExport.Gui
             try
             {
                 string feed = "null";
-                if (_cmdSource[slot] == 1)
+                if (src == 1)
                 {
                     // 展示"实际执行的命令"：优先用展开后的完整命令（需求4）
                     string shown = string.IsNullOrEmpty(App.LAST_EXPANDED)
-                        ? lastCmd(slot) : App.LAST_EXPANDED;
+                        ? cmd : App.LAST_EXPANDED;
                     feed = "{\"time\":\"" + DateTime.Now.ToString("HH:mm:ss")
                          + "\",\"cmd\":" + Json(shown)
                          + ",\"ok\":" + (ok ? "true" : "false")
@@ -4754,7 +4733,10 @@ namespace AdbLogExport.Gui
                     //   src=10/11/14/15 Fastbot 各步收尾
                     // 这些功能看起来"能用"是因为有别的兜底路径；
                     // 但连通性没有兜底，所以直接暴露成"一直空着"。
-                    + ",\"src\":" + _cmdSource[slot] + "}");
+                    // 2026-12-06（F2）：src 改成「本次下发时捕获的值」直接传进来，
+                    // 不再读 _cmdSource[slot] —— 长驻命令与崩溃轮询共用 slot 0 时，
+                    // 后者会把它冲掉，导致这里发出的 src 是最后一条命令的。
+                    + ",\"src\":" + src + "}");
             }
             catch { }
 
@@ -4857,8 +4839,10 @@ namespace AdbLogExport.Gui
             {
                 PushOnUi(
                     "{\"kind\":\"toast\",\"ok\":" + (ok ? "true" : "false")
-                    + ",\"text\":\"" + (text ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"")
-                        .Replace("\r", "").Replace("\n", " ") + "\"}");
+                    // 2026-12-02（代码规范审查 P2）：原来只转义 \ 与 "，设备输出里的
+                    // Tab / 其它控制字符会直接把 JSON 打断（页面静默收不到这条提示）。
+                    // 走 Util.JsonStr 统一转义；仍压成一行，toast 不该带换行。
+                    + ",\"text\":" + Json((text ?? "").Replace("\r", "").Replace("\n", " ")) + "}");
             }
             catch { }
         }
@@ -5022,7 +5006,8 @@ namespace AdbLogExport.Gui
             System.IO.File.WriteAllText(htmlPath, svg.ToString(), System.Text.Encoding.UTF8);
 
             PostToast(true, "汇总完成：" + dir);
-            try { System.Diagnostics.Process.Start(htmlPath); } catch { }
+            // 2026-12-02（代码规范审查 P2）：Process.Start 的返回值也是句柄，用完要还
+            try { using (System.Diagnostics.Process sp1 = System.Diagnostics.Process.Start(htmlPath)) { } } catch { }
         }
 
         private void PortToastAndOpen(bool ok, string msg, string folder)
@@ -5031,37 +5016,26 @@ namespace AdbLogExport.Gui
             try
             {
                 if (ok && System.IO.Directory.Exists(folder))
-                    System.Diagnostics.Process.Start("explorer.exe", "\"" + folder + "\"");
+                {
+                    // 2026-12-02（代码规范审查 P2）：路径按参数规则转义 + 还句柄
+                    using (System.Diagnostics.Process sp2 = System.Diagnostics.Process.Start("explorer.exe", Util.QuoteArg(folder))) { }
+                }
             }
             catch { }
         }
 
         /// <summary>返回命令的 stdout（RunAdbRawEx 只给 stderr）。</summary>
+        /// <remarks>2026-12-02（代码规范审查 P2）：原来自己拼 cmd /s /c 当第四套执行器，
+        /// serial 没转义、没走输出上限、超时写死 30s；改走 AdbCallQuiet，argv 交给 App.SplitArgs。</remarks>
         private static string RunAdbRawExOut(string adbArgs)
         {
             try
             {
-                string adb = App.ADB;
-                if (string.IsNullOrEmpty(adb)) adb = "adb";
-                string serial = App.SERIAL;
-                string full = "\"" + adb + "\"";
-                if (!string.IsNullOrEmpty(serial)) full += " -s " + serial;
-                full += " " + adbArgs;
-
-                var psi = new ProcessStartInfo();
-                psi.FileName = Environment.GetEnvironmentVariable("COMSPEC") ?? "cmd.exe";
-                psi.Arguments = "/s /c \"" + full + "\"";
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
-                using (var p = Process.Start(psi))
-                {
-                    string o = p.StandardOutput.ReadToEnd();
-                    p.StandardError.ReadToEnd();
-                    if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } }
-                    return o ?? "";
-                }
+                List<string> argv = App.SplitArgs(adbArgs ?? "");
+                if (argv.Count == 0) return "";
+                string o = "", e = "";
+                App.AdbCallQuiet(argv, out o, out e);
+                return o ?? "";
             }
             catch { return ""; }
         }
@@ -5089,8 +5063,10 @@ namespace AdbLogExport.Gui
             {
                 PushOnUi(
                     "{\"kind\":\"fbdeploydone\",\"ok\":" + (ok ? "true" : "false")
-                    + ",\"text\":\"" + (text ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"")
-                        .Replace("\r", "").Replace("\n", " ") + "\"}");
+                    // 2026-12-02（代码规范审查 P2）：原来只转义 \ 与 "，设备输出里的
+                    // Tab / 其它控制字符会直接把 JSON 打断（页面静默收不到这条提示）。
+                    // 走 Util.JsonStr 统一转义；仍压成一行，toast 不该带换行。
+                    + ",\"text\":" + Json((text ?? "").Replace("\r", "").Replace("\n", " ")) + "}");
             }
             catch { }
         }
@@ -5783,6 +5759,7 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             _worker[0] = new Thread(new ThreadStart(delegate()
             {
                 App.CUR_SLOT = 0;
+                App.CUR_SRC = 3;   // 2026-12-06（F2）：APK 动作的输出要标 src=3，否则走 GuiSink 时串到指令页
                 bool ok = false;
                 try { ok = job(); }
                 catch (Exception ex)
@@ -5794,7 +5771,7 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                 long ms = sw.ElapsedMilliseconds;
                 try
                 {
-                    BeginInvoke((MethodInvoker)delegate { PushEnd(ok, ms, 0); });
+                    BeginInvoke((MethodInvoker)delegate { PushEnd(ok, ms, 0, 3, label); });
                 }
                 catch { _busy[0] = false; }
             }));
@@ -6071,6 +6048,7 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             _worker[0] = new Thread(new ThreadStart(delegate()
             {
                 App.CUR_SLOT = 0;
+                App.CUR_SRC = 3;   // 2026-12-06（F2）：APK 查询输出标 src=3
                 List<App.VerRow> rows = null;
                 try
                 {
@@ -6097,7 +6075,7 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
                     BeginInvoke((MethodInvoker)delegate
                     {
                         PushApkVer(rows, ms);
-                        PushEnd(rows != null, ms, 0);
+                        PushEnd(rows != null, ms, 0, 3, "查询全部版本");
                     });
                 }
                 catch { _busy[0] = false; }
@@ -7547,29 +7525,33 @@ private static bool RunAdbRawEx(string adbArgs, out string errText)
             return sb.ToString();
         }
 
+        // 2026-12-02（P2-16）：实现搬到 Util.JsonStr，这里只保留一个薄壳，
+        // 免得改 90 多处调用点；行为完全一致（控制字符仍转 \uXXXX）。
         private static string Json(string s)
         {
-            if (s == null) return "\"\"";
-            StringBuilder sb = new StringBuilder(s.Length + 2);
-            sb.Append('"');
-            for (int i = 0; i < s.Length; i++)
+            return Util.JsonStr(s);
+        }
+
+        // 2026-12-02（P1-3）：pickadb / pickdir 原来各写一遍「起 STA 线程 → 弹对话框
+        // → 非空就推 JSON」，两段 60 行代码只差对话框类型和 kind。这里抽成一个入口，
+        // 调用方只提供「弹什么框」和「推什么 kind」。异常仍然按原 tag 记 Dump。
+        private void PickOnStaThread(string tag, string kind, Func<string> show)
+        {
+            Thread th = new Thread(new ThreadStart(delegate()
             {
-                char c = s[i];
-                switch (c)
+                string picked = "";
+                try
                 {
-                    case '"': sb.Append("\\\""); break;
-                    case '\\': sb.Append("\\\\"); break;
-                    case '\n': sb.Append("\\n"); break;
-                    case '\r': sb.Append("\\r"); break;
-                    case '\t': sb.Append("\\t"); break;
-                    default:
-                        if (c < 0x20) sb.Append("\\u").Append(((int)c).ToString("x4"));
-                        else sb.Append(c);
-                        break;
+                    picked = show();
                 }
-            }
-            sb.Append('"');
-            return sb.ToString();
+                catch (Exception ex) { GuiEntry.Dump(tag, ex); }
+
+                if (!string.IsNullOrEmpty(picked))
+                    PushOnUi("{\"kind\":" + Json(kind) + ",\"data\":" + Json(picked) + "}");
+            }));
+            th.SetApartmentState(ApartmentState.STA);
+            th.IsBackground = true;
+            th.Start();
         }
 
         // ==================== A17：内嵌 scrcpy（投屏画在应用里，可点击） ====================

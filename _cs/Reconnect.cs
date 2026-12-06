@@ -634,7 +634,10 @@ namespace AdbLogExport
             // 但仍在进程表里。真机上见过一次攒了 50 多个的。
             // 这种僵尸不占端口也不影响 adb，但会让"adb 进程数"严重虚高，
             // 把人往"多版本冲突"的方向带偏。所以只数活的。
-            internal static int AdbProcCount()
+            // 2026-12-02（代码规范审查 P1）：GetProcessesByName 返回的每个 Process 都
+            // 持有一个内核句柄，读完不 Dispose 就只能等终结器 —— 诊断页周期刷新会持续漏。
+            // 统一走这个包装：数完就把数组里的句柄全部释放。
+            private static int CountAdbProcs(bool wantZombie)
             {
                 try
                 {
@@ -642,29 +645,35 @@ namespace AdbLogExport
                     int n = 0;
                     for (int i = 0; i < ps.Length; i++)
                     {
-                        try { if (ps[i].Threads.Count > 0) n++; }
-                        catch { n++; }        // 读不到线程数就当作活着（宁可多算）
+                        try
+                        {
+                            bool zombie = (ps[i].Threads.Count == 0);
+                            if (wantZombie == zombie) n++;
+                        }
+                        catch
+                        {
+                            if (!wantZombie) n++;   // 读不到线程数就当作活着（宁可多算）
+                        }
+                        finally
+                        {
+                            try { ps[i].Dispose(); } catch { }
+                        }
                     }
                     return n;
                 }
-                catch { return -1; }
+                catch { return wantZombie ? 0 : -1; }
+            }
+
+            internal static int AdbProcCount()
+            {
+                return CountAdbProcs(false);
             }
 
             internal static int ZombieAdbCount()
             {
-                try
-                {
-                    Process[] ps = Process.GetProcessesByName("adb");
-                    int n = 0;
-                    for (int i = 0; i < ps.Length; i++)
-                    {
-                        try { if (ps[i].Threads.Count == 0) n++; }
-                        catch { }
-                    }
-                    return n;
-                }
-                catch { return 0; }
+                return CountAdbProcs(true);
             }
+
 
             // 硬杀。注意：这会把同一台电脑上别的 adb 工具的服务一起收掉 ——
             // 但它们本来就被同一个 server 卡着，重启对大家都是好事。
@@ -674,7 +683,20 @@ namespace AdbLogExport
                 {
                     ProcessStartInfo t = new ProcessStartInfo();
                     t.FileName = "taskkill";
-                    t.Arguments = "/F /IM adb.exe /T";
+                    // 2026-12-02（代码规范审查 P2）：原来硬编码 "adb.exe" —— 用户在 ini 里把 ADB
+                    // 指向别的文件名（如 adb_win.exe / my_adb）时，这条就杀不掉旧 server。
+                    string img = "adb.exe";
+                    try
+                    {
+                        string adbPath = App.ADB;
+                        if (!string.IsNullOrEmpty(adbPath))
+                        {
+                            img = System.IO.Path.GetFileName(adbPath);
+                            if (img.Length > 0 && System.IO.Path.GetExtension(img) == "") img += ".exe";
+                        }
+                    }
+                    catch { }
+                    t.Arguments = "/F /IM " + (img.IndexOf(' ') >= 0 ? "\"" + img + "\"" : img) + " /T";
                     t.UseShellExecute = false;
                     t.CreateNoWindow = true;
                     // 不重定向输出：taskkill 输出极小，而重定向就得 ReadToEnd，
@@ -796,22 +818,31 @@ namespace AdbLogExport
                     Process[] running = Process.GetProcessesByName("adb");
                     for (int i = 0; i < running.Length; i++)
                     {
-                        string path = "";
-                        try { path = running[i].MainModule.FileName; }
-                        catch { path = ""; }          // 权限不足时不猜
-                        if (path.Length == 0) continue;
+                        try
+                        {
+                            string path = "";
+                            try { path = running[i].MainModule.FileName; }
+                            catch { path = ""; }          // 权限不足时不猜
+                            if (path.Length == 0) continue;
 
-                        string key2 = path.ToLowerInvariant();
-                        if (seenFile.Contains(key2)) continue;
-                        seenFile.Add(key2);
+                            string key2 = path.ToLowerInvariant();
+                            if (seenFile.Contains(key2)) continue;
+                            seenFile.Add(key2);
 
-                        AdbCopy c2 = new AdbCopy();
-                        c2.path = path;
-                        c2.used = string.Equals(path, ADB, StringComparison.OrdinalIgnoreCase);
-                        c2.ver = ReadAdbVersion(path);
-                        c2.running = true;
-                        c2.pid = running[i].Id;
-                        list.Add(c2);
+                            AdbCopy c2 = new AdbCopy();
+                            c2.path = path;
+                            c2.used = string.Equals(path, ADB, StringComparison.OrdinalIgnoreCase);
+                            c2.ver = ReadAdbVersion(path);
+                            c2.running = true;
+                            c2.pid = running[i].Id;
+                            list.Add(c2);
+                        }
+                        finally
+                        {
+                            // 2026-12-02（代码规范审查 P1）：进程句柄要还，否则每开一次
+                            // 诊断页就漏一串。continue 也会走 finally，所以放在这里最稳。
+                            try { running[i].Dispose(); } catch { }
+                        }
                     }
                 }
                 catch { }
@@ -988,19 +1019,29 @@ namespace AdbLogExport
                     StringBuilder lines2 = new StringBuilder();
                     for (int i = 0; i < ps.Length; i++)
                     {
-                        bool alive = true;
-                        try { alive = ps[i].Threads.Count > 0; } catch { }
-                        if (!alive) { dead++; continue; }
-                        live++;
-                        if (live <= 4)
+                        try
                         {
-                            string path = "";
-                            try { path = ps[i].MainModule.FileName; }
-                            catch { path = "(取不到路径，可能需要管理员)"; }
-                            lines2.AppendLine("             pid " + ps[i].Id + "  " + path);
-                            if (live == 1) LAST_FIRST_PROC_PATH = path;
+                            bool alive = true;
+                            try { alive = ps[i].Threads.Count > 0; } catch { }
+                            if (!alive) { dead++; continue; }
+                            live++;
+                            if (live <= 4)
+                            {
+                                string path = "";
+                                try { path = ps[i].MainModule.FileName; }
+                                catch { path = "(取不到路径，可能需要管理员)"; }
+                                lines2.AppendLine("             pid " + ps[i].Id + "  " + path);
+                                if (live == 1) LAST_FIRST_PROC_PATH = path;
+                            }
+                        }
+                        finally
+                        {
+                            // 2026-12-02（代码规范审查 P1）：和 FindAllAdb 同一个坑，
+                            // 枚举完的句柄必须还；continue 也会走 finally。
+                            try { ps[i].Dispose(); } catch { }
                         }
                     }
+
                     sb.AppendLine("  adb 进程   " + live + " 个"
                         + (dead > 0 ? "（另有 " + dead + " 个已退出的残留对象，不影响使用）" : ""));
                     sb.Append(lines2.ToString());

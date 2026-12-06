@@ -133,7 +133,9 @@ namespace AdbLogExport.Gui
             // 自定义命令 / 主题色 全部与界面一致。
             try
             {
-                App.GuiBoot(null);
+                // 2026-12-02（代码规范审查 P0）：原来传 null，-adb / -s 全被丢掉，
+                // --exec 没法用假 adb 做无设备压测；现在把原始参数交给 GuiBoot 解析。
+                App.GuiBoot(args);
             }
             catch (Exception ex)
             {

@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 //  adb 工具 v6 (C# 版) — 设备日志浏览/导出 + 中文意图发送（融合版）
 //
 //  设计原则（继承 v5，一条都不能破）：
@@ -221,6 +221,13 @@ namespace AdbLogExport
         // 前端才能把并行命令的输出路由到各自独立的输出区。
         [ThreadStatic]
         internal static int CUR_SLOT = 0;
+        // 2026-12-06（F2）：与 CUR_SLOT 平行的「来源通道」标记（0=指令输入页 1=快捷指令页，
+        // 4=monkey 输出 5=环境探测 6=崩溃轮询 …）。CUR_SLOT 只解决「并行命令输出分流」，
+        // 但 src 之前是靠 GuiWeb._cmdSource[slot] 在**输出/结束时**才查表 —— 长驻命令与
+        // 崩溃轮询共用 slot 0 时，后写的 src 会把先跑的命令的 src 冲掉，导致输出串台、
+        // end 回执 src 错。改成每个 worker 线程各持一份 CUR_SRC，行装配时直接带上。
+        [ThreadStatic]
+        internal static int CUR_SRC = 0;
         // 槽位总数：GUI 的 MAX_SLOT、Adb 的运行中进程表都以它为唯一来源，
         // 避免"改了一处忘了另一处"（原来 MAX_SLOT 是 GuiWeb 里的私有常量）。
         internal const int SLOT_COUNT = 3;
@@ -267,6 +274,14 @@ namespace AdbLogExport
         {
             InstallCrashLog();
             LoadIni();
+            // 2026-12-02（代码规范审查 P1）：GUI 与 --exec 也要吃 -adb / -s。
+            // 原来 GuiBoot 把 args 整个忽略，GUI 永远用 ini 里的 adb 路径，
+            // --exec 想用假 adb 压测只能连真设备。解析失败不影响启动（只是少了个覆盖项）。
+            if (args != null && args.Length > 0)
+            {
+                try { ParseArgs(args); }
+                catch (Exception ex) { Console.WriteLine("参数解析失败：" + ex.Message); }
+            }
             ResolveAdb();
             ApplyTheme(LIGHT_THEME);
             LoadCmds();
@@ -1028,20 +1043,25 @@ namespace AdbLogExport
                 Stopwatch sw = null;
                 if (PERF) { sw = Stopwatch.StartNew(); }
 
+                /* 2026-12-02（代码规范审查 P1）：这段原来缩进错位、整块嵌在下面的
+                   catch 里 —— 正常执行路径永远不写 CUR_EXPORT_ID，按指令设置的自定义
+                   导出路径因此形同虚设（只有内部异常时才写）。这里移到 Dispatch 之前，
+                   保证 OutDir 取到的是本条指令的 id；rl 重试按被重试命令取。 */
+                try
+                {
+                    string t0 = (line ?? "").Trim();
+                    if (isRetry && !string.IsNullOrEmpty(LAST_CMD)) t0 = LAST_CMD.Trim();
+                    if (t0.StartsWith(":")) t0 = t0.Substring(1);
+                    int sp0 = t0.IndexOf(' ');
+                    CUR_EXPORT_ID = (sp0 > 0 ? t0.Substring(0, sp0) : t0).Trim().ToLowerInvariant();
+                }
+                catch { }
+
                 try { Dispatch(line); }
                 catch (Exception ex)
                 {
                     Fail("内部错误：" + ex.Message);
                     CMD_OK = false;
-            // 2026-11-25：记录本条指令 id，供 OutDir 决定用自定义还是默认导出目录
-            try
-            {
-                string t0 = (line ?? "").Trim();
-                if (t0.StartsWith(":")) t0 = t0.Substring(1);
-                int sp0 = t0.IndexOf(' ');
-                CUR_EXPORT_ID = (sp0 > 0 ? t0.Substring(0, sp0) : t0).Trim().ToLowerInvariant();
-            }
-            catch { }
                 }
 
                 if (sw != null)

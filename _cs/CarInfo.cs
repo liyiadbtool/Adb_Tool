@@ -67,6 +67,12 @@ namespace AdbLogExport
         //   芯片要 fallback（ro.soc.model 常常为空）、
         //   内存要算 /proc/meminfo、DDR 要 grep、存储要 df。
         // 所以单独给一段 shell 片段，结果同样用 ##N 标记分隔。
+        // 扩展项在 CAR_LABELS / CAR_VALS 里的起始下标（getprop 项之后的第一项）。
+        // 2026-12-02（P2-19）：原来判断 DDR 空值靠 `CAR_LABELS[i] == "DDR 类型"`，
+        // 改一次文案这个业务分支就静默失效；改成按下标判定。
+        internal const int CAR_EXTRA_START = 8;
+        internal const int CAR_IDX_DDR = CAR_EXTRA_START + 2;
+
         internal static readonly string[] CAR_EXTRA_CMDS = new string[]
         {
             // 芯片：三个属性依次兜底
@@ -216,8 +222,7 @@ namespace AdbLogExport
                 if (onlyMissing && !empty) continue;
 
                 // DDR 类型取不到时**整行不出**（用户明确要求，不是显示 "-"）
-                if (i >= CAR_KEYS.Length
-                    && CAR_LABELS[i] == "DDR 类型" && empty) continue;
+                if (i == CAR_IDX_DDR && empty) continue;
 
                 PrintCarLine(CAR_LABELS[i], empty ? "-" : v, maxW, empty);
                 if (withCmd)

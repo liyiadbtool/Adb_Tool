@@ -50,7 +50,6 @@ REQUIRED = [
     "_cs/GuiEntry.cs",
     "_cs/Embed.cs",
     "_cs/FileBrowser.cs",
-    "_cs/Cast.cs",
     "_cs/Ffmpeg.cs",
     "_cs/Scrcpy.cs",
     "_cs/Render.cs",

@@ -88,25 +88,40 @@ namespace AdbLogExport
         }
 
         // ==================== 三、构造 am 命令 ====================
-        // 生成一条设备端命令，URL 用单引号包住，避免 shell 对 ? & 等做解析
+        // 设备 shell 单引号转义：'abc' → 'a'\''bc'
+        private static string ShSingle(string s)
+        {
+            if (s == null) return "''";
+            return "'" + s.Replace("'", "'\\''") + "'";
+        }
+
+        // 生成一条设备端命令。2026-12-02（代码规范审查 P1-R9）：原来把 ini 里的
+        // AM_CMD / COMPONENT / ACTION / URI_PREFIX 原样拼进 shell，配置里一个空格、
+        // 引号或分号就能改写整条设备命令（只有 enc 做了 URL 编码）。现在：
+        //   · AM_CMD 只允许 [A-Za-z0-9_-]，否则回退 start；
+        //   · 其余值一律走设备侧单引号转义。
         private static string BuildAmCmd(string enc)
         {
             StringBuilder sb = new StringBuilder();
             sb.Append("am ");
-            sb.Append(AM_CMD);
-            if (!string.IsNullOrEmpty(COMPONENT))
+
+            string sub = string.IsNullOrEmpty(AM_CMD) ? "start" : AM_CMD.Trim();
+            bool ok = sub.Length > 0;
+            for (int i = 0; i < sub.Length && ok; i++)
             {
-                sb.Append(" -n ");
-                sb.Append(COMPONENT);
+                char c = sub[i];
+                bool good = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '-' || c == '_';
+                if (!good) ok = false;
             }
-            sb.Append(" -a ");
-            sb.Append(ACTION);
-            sb.Append(" -d '");
-            sb.Append(URI_PREFIX);
-            sb.Append(enc);
-            sb.Append('\'');
+            sb.Append(ok ? sub : "start");
+
+            if (!string.IsNullOrEmpty(COMPONENT)) sb.Append(" -n ").Append(ShSingle(COMPONENT));
+            if (!string.IsNullOrEmpty(ACTION)) sb.Append(" -a ").Append(ShSingle(ACTION));
+            sb.Append(" -d ").Append(ShSingle(URI_PREFIX + enc));
             return sb.ToString();
         }
+
 
         // ==================== 四、单条执行（含重试）====================
         // 返回是否成功；失败时填 errMsg（错误行）与 tip（处置建议）

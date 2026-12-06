@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 //  Adb.cs — adb 调用层与核心命令实现（cd / ls / pull / push / 透传 / 导出）
 //  与 Program.cs 通过 partial class App 合并编译
 //
@@ -80,16 +80,23 @@ namespace AdbLogExport
             {
                 ProcessStartInfo psi = BuildPsi(argv);
                 if (psi == null) return null;
+                // 2026-12-02（代码规范审查 P2）：BuildPsi 给 stderr 开了管道，这里却从不读 ——
+                // 子进程 stderr 写满 64KB 就会双方卡死。探测命令本身不会大量写 stderr，
+                // 但不该留这颗雷：直接不开这条管道（GUI 版没有控制台，输出丢弃即可）。
+                psi.RedirectStandardError = false;
                 using (Process p = new Process())
                 {
                     p.StartInfo = psi;
                     p.Start();
                     try { p.StandardInput.Close(); } catch { }
-                    MemoryStream ms = new MemoryStream();
-                    try { p.StandardOutput.BaseStream.CopyTo(ms); } catch { }
-                    if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } }
-                    return ms.ToArray();
+                    using (MemoryStream ms = new MemoryStream())
+                    {
+                        try { p.StandardOutput.BaseStream.CopyTo(ms); } catch { }
+                        if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } }
+                        return ms.ToArray();
+                    }
                 }
+
             }
             catch { return null; }
         }
@@ -642,6 +649,7 @@ namespace AdbLogExport
             OutCap se = new OutCap();
             object lk = new object();
             int slot = CurSlotSafe();   // worker 线程上的真实槽位（回调线程读不到 CUR_SLOT）
+            int src = App.CUR_SRC;      // 2026-12-06（F2）：真实来源通道，同 CurSlotSafe 的道理
 
             using (Process p = new Process())
             {
@@ -651,11 +659,12 @@ namespace AdbLogExport
                 {
                     if (ev.Data == null) return;
                     WaitHintStop();          // 首个输出到达就先清掉等待指示
-                    // 这行跑在 ThreadPool 线程上，CUR_SLOT 在这里无意义，
-                    // 必须显式告诉 GuiSink 这一行属于哪个槽位。
+                    // 这行跑在 ThreadPool 线程上，CUR_SLOT/CUR_SRC 在这里无意义，
+                    // 必须显式告诉 GuiSink 这一行属于哪个槽位/通道。
                     MarkSlot(slot);
+                    MarkSrc(src);
                     try { Console.WriteLine(ev.Data); } catch { }
-                    finally { MarkSlot(-1); }
+                    finally { MarkSlot(-1); MarkSrc(-1); }
                     lock (lk) { so.AppendLine(ev.Data); }                });
 
                 p.ErrorDataReceived += new DataReceivedEventHandler(delegate(object sender, DataReceivedEventArgs ev)
@@ -663,8 +672,9 @@ namespace AdbLogExport
                     if (ev.Data == null) return;
                     WaitHintStop();
                     MarkSlot(slot);
+                    MarkSrc(src);
                     try { Console.Error.WriteLine(ev.Data); } catch { }
-                    finally { MarkSlot(-1); }
+                    finally { MarkSlot(-1); MarkSrc(-1); }
                     lock (lk) { se.AppendLine(ev.Data); }
                 });
 
@@ -688,8 +698,14 @@ namespace AdbLogExport
 
                 try
                 {
+                    // 2026-12-02（代码规范审查 P1）：这里刻意不给 WaitForExit 加超时。
+                    // 走 AdbCallStream 的都是"要一直跑"的命令（logcat / track-devices），
+                    // 加了超时就会在用户还在看日志时把命令掐掉 —— 那是功能倒退，
+                    // 不是修 bug。风险留给"长时间零输出需用户自己停"，正常路径由
+                    // GUI 的"停止"按钮 Kill（RUNNING / RUNNING_SLOTS 已登记本进程）。
                     p.WaitForExit();
                     WaitHintStop();
+
 
                     lock (lk)
                     {
@@ -788,7 +804,16 @@ namespace AdbLogExport
             return psi;
         }
 
-        // shell 命令（收集模式）：cd '<cur>' && <cmd>
+        /* 2026-12-02（代码规范审查 P2）：cd 前缀原来在 ShellCall / ShellCallQuiet /
+           ShellCallStream 三处各写一遍，改一次语义要改三处；统一到这里。
+           cur 是设备侧路径，进 shell 前按设备 shell 规则转义（R8）。 */
+        internal static string ShellFull(string cur, string cmd)
+        {
+            if (string.IsNullOrEmpty(cur)) return cmd;
+            return "cd '" + cur.Replace("'", "'\\''") + "' 2>/dev/null; " + cmd;
+        }
+
+        // shell 命令（收集模式）：cd '<cur>' 2>/dev/null; <cmd>
         internal static int ShellCall(string cur, string cmd, out string stdout, out string stderr)
         {
             /* 2026-11-27（终端 bug）：原来是 `cd '<cur>' && cmd`。
@@ -797,12 +822,8 @@ namespace AdbLogExport
                （MCU 显示成 Android 12 就是这么来的），并且 cd .. / ls 全报错。
                改成 `cd ... 2>/dev/null; cmd`：cd 失败不影响主命令，
                属性类命令本来就与工作目录无关。 */
-            string full = cmd;
-            if (!string.IsNullOrEmpty(cur))
-            {
-                string c = cur.Replace("'", "'\\''");
-                full = "cd '" + c + "' 2>/dev/null; " + cmd;
-            }
+            string full = ShellFull(cur, cmd);
+
             return AdbCall(new List<string> { "shell", full }, out stdout, out stderr);
         }
 
@@ -814,12 +835,7 @@ namespace AdbLogExport
            后台维护类调用一律走静默版：不进槽位表，互不残杀。 */
         internal static int ShellCallQuiet(string cur, string cmd, out string stdout, out string stderr)
         {
-            string full = cmd;
-            if (!string.IsNullOrEmpty(cur))
-            {
-                string c = cur.Replace("'", "'\\''");
-                full = "cd '" + c + "' 2>/dev/null; " + cmd;
-            }
+            string full = ShellFull(cur, cmd);
             return AdbCallQuiet(new List<string> { "shell", full }, out stdout, out stderr);
         }
 
@@ -827,16 +843,11 @@ namespace AdbLogExport
         internal static int ShellCallStream(string cur, string cmd, out string combined)
         {
             // 同上：cd 失败不得短路主命令
-            string full = cmd;
-            if (!string.IsNullOrEmpty(cur))
-            {
-                string c = cur.Replace("'", "'\\''");
-                full = "cd '" + c + "' 2>/dev/null; " + cmd;
-            }
+            string full = ShellFull(cur, cmd);
             return AdbCallStream(new List<string> { "shell", full }, out combined);
         }
 
-        // 合并 stdout+stderr 用于诊断
+        // 合并 stdout+stderr 用于诊断（只给诊断页用）
         private static string MergeStream(string stdout, string stderr)
         {
             StringBuilder sb = new StringBuilder();
@@ -848,6 +859,7 @@ namespace AdbLogExport
             }
             return sb.ToString();
         }
+
 
         // ==================== 三、cd ====================
         private static void DoCd(string argRaw)
@@ -2897,16 +2909,57 @@ namespace AdbLogExport
                 string t = lines[i].TrimEnd('\r').Trim();
                 if (t.Length == 0) continue;
 
-                if (t.StartsWith("##", StringComparison.Ordinal))
+                // 2026-12-02（代码规范审查 P2-19）：标记本身就带下标（echo '##i'）。
+                // 原来只按"出现顺序"计数，设备少打/多打一行就整体串位，而且
+                // 标记粘在值末尾（"5.8 GB##10"）时会被当成值吞掉。这里：
+                //   · 行首的 ##N 按 N 落位；
+                //   · 行中间的 ##N 先把前半截存进当前段，再按 N 换段（修粘连）；
+                //   · 数字部分不是纯数字（echo 被关掉等）时退回"按出现顺序"。
+                int pos = t.IndexOf("##", StringComparison.Ordinal);
+                if (pos == 0)
                 {
-                    cur = seen;
+                    int idx;
+                    if (TryMarkIndex(t, out idx) && idx >= 0 && idx < n) cur = idx;
+                    else cur = seen;
                     seen++;
                     continue;
+                }
+                if (pos > 0)
+                {
+                    int idx2;
+                    if (TryMarkIndex(t.Substring(pos), out idx2) && idx2 >= 0 && idx2 < n)
+                    {
+                        string head = t.Substring(0, pos).Trim();
+                        if (cur >= 0 && cur < n && r[cur].Length == 0 && head.Length > 0) r[cur] = head;
+                        cur = idx2;
+                        seen++;
+                        continue;
+                    }
                 }
 
                 if (cur >= 0 && cur < n && r[cur].Length == 0) r[cur] = t;
             }
             return r;
+        }
+
+        // "##12" / "##12xxx" → 12；不是 ##数字 开头返回 false。
+        // 上限 6 位数字：超过明显不是下标（是在值里出现的 ##），宁可退回顺序切分。
+        private static bool TryMarkIndex(string t, out int idx)
+        {
+            idx = -1;
+            int i = 2;
+            if (t.Length <= i) return false;
+            int v = 0, digits = 0;
+            while (i < t.Length && t[i] >= '0' && t[i] <= '9')
+            {
+                v = v * 10 + (t[i] - '0');
+                i++;
+                digits++;
+                if (digits > 6) return false;
+            }
+            if (digits == 0) return false;
+            idx = v;
+            return true;
         }
 
         // 按 ##1 ##2 ##3 分段取第一条非空内容

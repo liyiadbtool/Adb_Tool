@@ -405,6 +405,25 @@ namespace AdbLogExport
         /// 已知键名（逆向得到）：telnet_host / telnet_username / telnet_password / su_password
         /// 兼容大小写与常见变体（user/username、pass/password、su/su_password）。
         /// </summary>
+        // 2026-12-02（代码规范审查 P0-1 / AGENTS §7）：口令只留在内存里，不再写 ini。
+        // 老版本把 clu_pass / clu_su 明文落盘，这里在第一次登录前把它们清掉。
+        private static string cluPass = "";
+        private static string cluSup = "";
+
+        // 清掉老版本留下的明文口令（ini 里本来就没有值时什么都不做）
+        internal static void PurgeClusterSecrets()
+        {
+            bool had = false;
+            try
+            {
+                if (ReadClusterIni("clu_pass", "").Length > 0) { SaveClusterIni("clu_pass", ""); had = true; }
+                if (ReadClusterIni("clu_su", "").Length > 0) { SaveClusterIni("clu_su", ""); had = true; }
+            }
+            catch { }
+            if (had)
+                Warn("旧版本把 telnet 口令明文存在 cluster ini 里，已清空。本会话请重新导入 config_aht.json，或在 :clogin 时把密码一并带上。");
+        }
+
         internal static string ImportFromTool(string jsonPath, out int cluCount)
         {
             cluCount = 0;
@@ -425,8 +444,9 @@ namespace AdbLogExport
 
                 if (host.Length > 0) { SaveClusterIni("clu_host", host); cluCount++; }
                 if (user.Length > 0) { SaveClusterIni("clu_user", user); cluCount++; }
-                if (pass.Length > 0) { SaveClusterIni("clu_pass", pass); cluCount++; }
-                if (sup.Length  > 0) { SaveClusterIni("clu_su",   sup);  cluCount++; }
+                // 口令不落盘（§7）：只进内存，进程退出即丢
+                if (pass.Length > 0) { cluPass = pass; cluCount++; }
+                if (sup.Length  > 0) { cluSup  = sup;  cluCount++; }
 
                 // 只报"导入了几个字段"，绝不回显值
                 return "已导入 " + cluCount + " 个字段（host/user/pass/su 里成功的那些）";
@@ -483,23 +503,14 @@ namespace AdbLogExport
         {
             try
             {
-                string adb = App.ADB;
-                if (string.IsNullOrEmpty(adb)) adb = "adb";
-                var psi = new System.Diagnostics.ProcessStartInfo();
-                psi.FileName = adb;
-                psi.Arguments = (string.IsNullOrEmpty(App.SERIAL) ? "" : ("-s " + App.SERIAL + " "))
-                               + " shell " + shellCmd;
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
-                using (var pr = System.Diagnostics.Process.Start(psi))
-                {
-                    string o = pr.StandardOutput.ReadToEnd();
-                    pr.StandardError.ReadToEnd();
-                    if (!pr.WaitForExit(15000)) { try { pr.Kill(); } catch { } }
-                    return o ?? "";
-                }
+                // 2026-12-02（P1-7）：原来这里自己起 Process 拼 `-s serial shell ...`，
+                // 是全仓第三套 adb 执行器（不转义 serial、没有输出上限、超时写死 15s）。
+                // 现在统一走 ShellCallQuiet：静默 + 不进槽位表（避免被同槽巡检 Kill），
+                // 超时用 AdbCall 的规则（30s，管道命令还有专门的退出码归一）。
+                string o = "";
+                string e = "";
+                ShellCallQuiet("", shellCmd, out o, out e);
+                return o ?? "";
             }
             catch { return ""; }
         }
@@ -632,8 +643,10 @@ namespace AdbLogExport
             string chip = t.Length > 0 ? t[0] : ReadClusterIni("clu_chip", "");
             string host = t.Length > 1 ? t[1] : ReadClusterIni("clu_host", "");
             string user = t.Length > 2 ? t[2] : ReadClusterIni("clu_user", "");
-            string pass = t.Length > 3 ? t[3] : ReadClusterIni("clu_pass", "");
-            string sup  = t.Length > 4 ? t[4] : ReadClusterIni("clu_su", "");
+            // 口令只在内存里（§7 不落盘）；老版本 ini 里的明文先清掉再继续
+            PurgeClusterSecrets();
+            string pass = t.Length > 3 ? t[3] : cluPass;
+            string sup  = t.Length > 4 ? t[4] : cluSup;
 
             if (chip.Length == 0)
             {

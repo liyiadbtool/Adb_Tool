@@ -150,10 +150,11 @@
 
 ## 3. 前端是"分层注入"的，别直接改 ui.html 的注入块
 
-`adb_log_gui/webview2/ui.html` 里有 4 段被标记包裹的代码，它们**由源文件生成**：
+`adb_log_gui/webview2/ui.html` 里有 5 段被标记包裹的代码，它们**由源文件生成**：
 
 ```
-/* === V14 LAYER START === */ ... /* === V14 LAYER END === */    ← _v14.js / _v14.css
+/* === V13 LAYER START === */ ... /* === V13 LAYER END === */    ← _v13.js / _v13.css
+/* === V14 LAYER START === */ ...                                ← _v14.js / _v14.css
 /* === V15 LAYER START === */ ...                                ← _v15.js / _v15.css
 /* === V16 LAYER START === */ ...                                ← _v16.js / _v16.css
 /* === V17 LAYER START === */ ...                                ← _v17.js / _v17.css
@@ -164,13 +165,20 @@
 
 1. 要改这几段里的东西 → 改 `_vNN.js` / `_vNN.css`，再按顺序重注：
    ```bash
-   python _inject_v14.py && python _inject_v15.py && python _inject_v16.py && python _inject_v17.py
+   python _inject_v13.py && python _inject_v14.py && python _inject_v15.py && python _inject_v16.py && python _inject_v17.py
    ```
 2. 顺序不能乱，每一层都靠替换 `window.xxx` 引用生效，前面没到位后面就白搭。
 3. 注入脚本必须**幂等**（重复跑不叠层）。A17 踩过一次：正则要求 `START === */` 而实际是
    `START ===` 换行，结果每跑一次多一份，页面里同一段 CSS 出现两次。
+   2026-12-02 又给 `_inject_v13.py` 补了两条断言：剥旧块后不得残留 V13 标记、注入后标记必须恰好 1 个。
 4. `ui.html` 里标记**外面**的部分（页面骨架、A13 标题栏、A15 之前的样式）可以直接改。
-5. 强调色色板（16 个 `.accent-dot`）是 `_gen_accent.py` 之外手写的，改色必须同时动三处：
+5. **V13 层现在还不能盲跑注入器**（2026-12-02 实测）：`_inject_v13.py` 把 CSS 插到 `</style>` 前、
+   JS 插到 `\n</script>` 前，而 V13 块后面还挂着两段手写内容（`/* ==== 2026-11-22 排版修订 17 项 */`
+   补丁段、APK 管理浮层脚本），重注会把整块 V13 挪到它们之后——体积不变但顺序变了。
+   要动 V13 就先改 `_v13.css`/`_v13.js`，然后**手工核对 `git diff` 只有预期行数变化**再提交；
+   `_v13.css`/`_v13.js` 已在 2026-12-02 按 ui.html 现状回写同步（此前源文件只有 10 KB、
+   页面里却是 62 KB，一重注就会删掉 60 KB 线上逻辑）。
+6. 强调色色板（16 个 `.accent-dot`）是 `_gen_accent.py` 之外手写的，改色必须同时动三处：
    生成器 `ORDER`、`var ACCENT_ORDER`、`_cs/Prefix.cs` 的 `ACCENTS`。
    **`ACCENT_ORDER` 是隐藏门槛：不在表里的色名会被静默回退成 blue。**
 

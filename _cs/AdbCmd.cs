@@ -527,6 +527,10 @@ namespace AdbLogExport
                     p.BeginOutputReadLine();
                     p.BeginErrorReadLine();
 
+                    // 2026-12-02（代码规范审查 P1）：这里刻意不加超时。
+                    // 这是用户自己敲的本地命令（`!xxx` / 管道右侧是 findstr 等），
+                    // 跑多久由用户决定；加硬超时会把 `ping -t`、带 `pause` 的
+                    // 批处理这类正当用法杀掉。要停由用户 Ctrl+C 或关窗口。
                     p.WaitForExit();
 
                     // 第二次 WaitForExit 是 .NET 的既定用法：等异步读取把管道里
@@ -598,8 +602,13 @@ namespace AdbLogExport
         // 子进程继承的是操作系统句柄，拿不到那个内存对象 —— cmd 的输出被直接丢弃，
         // 退出码仍是 0。所以这里一行业务逻辑都不用改，修的是 RunLocalShell。
         //
-        // 结论：本方法保持原拼法。不要为了"躲开 cmd"而改成 argv 形式 ——
-        // `| findstr` 是 cmd 的管道语法，绕开 cmd 管道就永远到不了 findstr。
+        // 结论：本方法仍走 cmd 管道（`| findstr` 是 cmd 语法，绕开 cmd 管道就永远到不了 findstr）。
+        // 但 2026-12-02 修了两个真实问题（代码规范审查 P0-4）：
+        //   ① CUR 直接拼进 cmd 行且没转义 —— 路径含引号/空格就会破坏整行，
+        //      还能借 CUR 往本机命令里注入（R8 红线）；
+        //   ② 用的是 `&&` —— 把 ShellCall 2026-11-27 修好的 `2>/dev/null;` 语义又退回去了：
+        //      CUR 失效时整条命令被短路，下游解析少一段（"MCU 显示成 Android 12"就是这个 bug）。
+        // 这里只允许拼"用户当场敲的命令"（left/right），不得拼设备回读、ini、文件内容。
         internal static void RunShellPipe(string line)
         {
             int p = IndexOfOutsideQuotes(line, '|');
@@ -611,7 +620,8 @@ namespace AdbLogExport
 
             Echo("shell", left + " | " + right + "   （本地过滤）");
 
-            string inner = "cd '" + CUR + "' && " + left;
+            // cd 前缀 + 设备侧单引号转义统一走 ShellFull
+            string inner = ShellFull(CUR, left);
 
             StringBuilder sb = new StringBuilder();
             if (ADB.IndexOf(' ') >= 0 && !ADB.StartsWith("\"")) sb.Append('"').Append(ADB).Append('"');
@@ -621,6 +631,8 @@ namespace AdbLogExport
 
             RunLocalShell(sb.ToString());
         }
+
+
 
         // 拼回一行用于回显（不加引号，保持可读）
         private static string JoinWithSpace(List<string> toks)

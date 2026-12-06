@@ -345,7 +345,7 @@
         {
           "file": "adb_log_gui/webview2/ui.html",
           "has": [
-            "Kill前台应用",
+            "结束前台进程（Kill）",
             "pid ' + r.pid"
           ]
         },

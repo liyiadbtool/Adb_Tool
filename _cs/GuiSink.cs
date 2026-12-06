@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 //  GuiSink.cs - 控制台输出捕获
 //
 //  设计要点：
@@ -31,13 +31,16 @@ namespace AdbLogExport.Gui
         public Color Fore;
         public int Level;      // 0=普通 1=成功 2=失败 3=警告 4=弱化 5=路径
         public int Slot;       // 需求1：来源输入框槽位（0/1/2），并行命令输出分流用
+        public int Src;        // 2026-12-06（F2）：来源通道（0=指令页 1=快捷指令 4=monkey …），
+                               // 与 Slot 平行；之前靠 GuiWeb._cmdSource[slot] 查表，会被并发覆盖。
 
-        public GuiLine(string text, Color fore, int level, int slot = 0)
+        public GuiLine(string text, Color fore, int level, int slot = 0, int src = 0)
         {
             Text = text;
             Fore = fore;
             Level = level;
             Slot = slot;
+            Src = src;
         }
     }
 
@@ -73,6 +76,9 @@ namespace AdbLogExport.Gui
         // 输出区里（并行时表现为"输出串台"）。AdbCallStream 在 worker 线程上捕获
         // 真实槽位后，写 Console 前用 SlotHint 显式指定，这里优先采用它。
         [ThreadStatic] internal static int SlotHint = -1;
+
+        // 2026-12-06（F2）：与 SlotHint 平行的来源通道覆盖值（AdbCallStream 在回调线程上显式指定）。
+        [ThreadStatic] internal static int SrcHint = -1;
 
         // 丢弃"同行动画"残片
         [ThreadStatic] private static bool _dropAnim;
@@ -208,13 +214,14 @@ namespace AdbLogExport.Gui
             string text = Cur.ToString();
             Cur.Length = 0;
             int slot = (SlotHint >= 0) ? SlotHint : App.CUR_SLOT;
+            int src = (SrcHint >= 0) ? SrcHint : App.CUR_SRC;
             bool first = false;
             lock (_lk)
             {
                 if (_q.Count == 0) first = true;
                 // 超限丢最早的行，保证内存有界；丢弃数在下次 Drain 时上报
                 while (_q.Count >= QUEUE_MAX) { _q.Dequeue(); _dropped++; }
-                _q.Enqueue(new GuiLine(text, _curColor, _curLevel, slot));
+                _q.Enqueue(new GuiLine(text, _curColor, _curLevel, slot, src));
             }
             // 回调放在锁外：GUI 侧会 BeginInvoke 到 UI 线程，锁内调用容易互相等
             if (first && OnFirstLine != null)

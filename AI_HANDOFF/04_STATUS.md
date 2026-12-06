@@ -1,4 +1,4 @@
-# 04 · 当前状态（交接时的时间切片）
+﻿# 04 · 当前状态（交接时的时间切片）
 
 > 快照时间：**2026-11-14 21:10**（把这份当"上一次提交说明"看，不要当永久事实；以代码和 `verify_all.py` 的实际输出为准）。
 
@@ -109,3 +109,28 @@ python verify_all.py  →  合计 16 项，失败 0 项
 
 **这个项目不靠"感觉对"推进，靠三样东西**：可复现的根因、写在代码里的断言、一条命令能跑的全量检查（`python verify_all.py`，16 项）。
 守住这三样，改动再大也不会把已有功能弄丢；丢了这三样，改一行都可能白屏。
+
+---
+
+## 7. 2026-12-02 补记：代码规范修复轮
+
+> 第 1~6 节是 2026-11-14 的交接快照，**已过时的地方以本节为准**。
+> 逐条明细（含「有意不改」的理由）见 `docs/REFACTOR-20261202-CODE-REVIEW.md`。
+
+**做了什么**：按 `AGENTS.md` 的 R1~R12 与坏味道基线做了一次全仓审查，用户授权后分三批修复。
+
+- P0：`Cluster` telnet 口令不再落盘（改会话内存，老 ini 明文首次登录时清空）；`_v13.css/.js` 按页面现状回写同步，注入器加「剥完无残留 / 注入后恰好 1 个」两条守卫；`MapCmds` 去掉 `shell shell` 双前缀；`RunShellPipe` 不再裸拼 `cd '..' &&`。
+- P1：`ShellFull()` 统一 cd 前缀与转义；`QuoteArg` 按 CommandLineToArgvW 规则重写；`Send/Env/PkgVer/Voice/Scrcpy` 的外部输入不再裸拼进设备 shell 或 argv；`RunCaptureBytes` 关掉 stderr 管道（原来会卡死）；八处 `Process` 句柄补 Dispose；`FileBrowser` 上传下载收敛到 `BuildFsPsi`（顺带修了「文件名带空格被切开」）；`GuiHeadless` 会把 `-adb/-s` 传下去。
+- P2：`JsonStr` 成为唯一 JSON 转义；`DeviceWatcher._lastOnline` 加锁；`CarInfo` 的 DDR 空值判定改用下标；`GuiSelfCheck` 的 `Unescape` 改单遍扫描、`castCells` 断言从恒真改为如实。
+
+**基线变化（以代码为准）**：
+
+| 项 | 变化 |
+|---|---|
+| `_cs` 源文件 | 43 → 42（`GuiMain.cs` 1086 行死代码删除，两个 bat 同步） |
+| `_v13.css` / `_v13.js` | 已与 `ui.html` 里的 V13 块逐字节一致（74615 / 13797 字节）；**`_inject_v13.py` 仍不能盲跑**（插入锚点会把 V13 块挪到补丁段之后） |
+| 测试断言 | 两处：`Render.cs` 的 `am 含 -a`、`GuiSelfCheck.cs` 的 `castCells` |
+
+**本地已验（2026-12-02）**：`csc /langversion:5` 编译 CLI 34 文件、GUI 42 文件均 0 error；源码现编 exe `-selftest` 全通过。`python verify_all.py --fast` 里有 3 项依赖 node，本机没装，**这三项没有本机结论**。
+
+**还没回归的**：`:pki` 路由、簇登录「口令不再记住」、文件传输带空格的文件名、界面「选择 adb.exe / 选择导出目录」、`GuiSelfCheck` 的 6 张屏卡断言。

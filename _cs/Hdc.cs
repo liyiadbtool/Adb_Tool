@@ -95,7 +95,7 @@ namespace AdbLogExport
         // 返回 false 时 HDC_ERR 里有原因。
         internal static bool HdcAvailable()
         {
-            string exe = ResolveHdc();
+
             string o = "";
             string e = "";
             int rc = RunHdcRaw(new List<string> { "-v" }, 5000, out o, out e);
@@ -153,78 +153,68 @@ namespace AdbLogExport
             for (int i = 0; i < args.Count; i++)
             {
                 if (i > 0) sb.Append(' ');
-                sb.Append(QuoteArg(args[i]));
+                sb.Append(Util.QuoteArg(args[i]));
             }
             si.Arguments = sb.ToString();
 
             Process p = null;
             try
             {
-                p = Process.Start(si);
-            }
-            catch (Exception ex)
-            {
-                stderr = "无法启动 hdc：" + ex.Message;
-                return -1;
-            }
+                try
+                {
+                    p = Process.Start(si);
+                }
+                catch (Exception ex)
+                {
+                    stderr = "无法启动 hdc：" + ex.Message;
+                    return -1;
+                }
 
-            if (p == null)
-            {
-                stderr = "无法启动 hdc（Process.Start 返回 null）";
-                return -1;
-            }
+                if (p == null)
+                {
+                    stderr = "无法启动 hdc（Process.Start 返回 null）";
+                    return -1;
+                }
 
-            // 异步收集，避免死锁
-            StringBuilder so = new StringBuilder();
-            StringBuilder se = new StringBuilder();
-            p.OutputDataReceived += delegate(object s, DataReceivedEventArgs ev)
-            {
-                if (ev.Data != null) { lock (so) { so.AppendLine(ev.Data); } }
-            };
-            p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs ev)
-            {
-                if (ev.Data != null) { lock (se) { se.AppendLine(ev.Data); } }
-            };
+                // 异步收集，避免死锁
+                StringBuilder so = new StringBuilder();
+                StringBuilder se = new StringBuilder();
+                p.OutputDataReceived += delegate(object s, DataReceivedEventArgs ev)
+                {
+                    if (ev.Data != null) { lock (so) { so.AppendLine(ev.Data); } }
+                };
+                p.ErrorDataReceived += delegate(object s, DataReceivedEventArgs ev)
+                {
+                    if (ev.Data != null) { lock (se) { se.AppendLine(ev.Data); } }
+                };
 
-            try { p.BeginOutputReadLine(); p.BeginErrorReadLine(); } catch { }
-            try { p.StandardInput.Close(); } catch { }
+                try { p.BeginOutputReadLine(); p.BeginErrorReadLine(); } catch { }
+                try { p.StandardInput.Close(); } catch { }
 
-            bool exited = p.WaitForExit(timeoutMs);
-            if (!exited)
-            {
-                try { p.Kill(); } catch { }
-                try { p.WaitForExit(1000); } catch { }
+                bool exited = p.WaitForExit(timeoutMs);
+                if (!exited)
+                {
+                    try { p.Kill(); } catch { }
+                    try { p.WaitForExit(1000); } catch { }
+                    lock (so) { stdout = so.ToString(); }
+                    lock (se) { stderr = se.ToString(); }
+                    if (stderr.Length == 0) stderr = "hdc 执行超时（" + timeoutMs + "ms）";
+                    return -2;
+                }
+
+                // 给异步读取回调一点时间把尾巴刷完
+                try { p.WaitForExit(); } catch { }
+
                 lock (so) { stdout = so.ToString(); }
                 lock (se) { stderr = se.ToString(); }
-                if (stderr.Length == 0) stderr = "hdc 执行超时（" + timeoutMs + "ms）";
-                return -2;
+                return p.ExitCode;
             }
-
-            // 给异步读取回调一点时间把尾巴刷完
-            try { p.WaitForExit(); } catch { }
-
-            lock (so) { stdout = so.ToString(); }
-            lock (se) { stderr = se.ToString(); }
-            return p.ExitCode;
-        }
-
-        // 单参数加引号（只在含空格/特殊字符时加）
-        private static string QuoteArg(string a)
-        {
-            if (string.IsNullOrEmpty(a)) return "\"\"";
-            bool need = false;
-            for (int i = 0; i < a.Length; i++)
+            finally
             {
-                char c = a[i];
-                if (c == ' ' || c == '\t' || c == '"' || c == '&' || c == '|'
-                    || c == '<' || c == '>' || c == '^' || c == '(' || c == ')')
-                {
-                    need = true;
-                    break;
-                }
+                // 2026-12-02（代码规范审查 P1）：原来三条返回路径都不 Dispose，
+                // 每次 hdc 调用漏一个进程句柄。
+                if (p != null) { try { p.Dispose(); } catch { } }
             }
-            if (!need) return a;
-            return "\"" + a.Replace("\"", "\\\"") + "\"";
         }
 
         // 跑一条 hdc shell 命令并把输出打到界面上。
@@ -248,16 +238,11 @@ namespace AdbLogExport
                 }
             }
 
+            // 2026-12-02（代码规范审查 P2-42）：原来末尾 `return rc == 0;` 恒为 false
+            // （rc != 0 才走到这里），文本识别又只会 return false —— 分支不可达，直接写 false。
             if (rc == 0) return true;
+            return false;
 
-            // hdc 的错误有时是文本而非退出码，补一层文本识别
-            string low = merged.ToLowerInvariant();
-            if (low.IndexOf("error") >= 0 || low.IndexOf("fail") >= 0
-                || low.IndexOf("not found") >= 0 || low.IndexOf("no device") >= 0)
-            {
-                return false;
-            }
-            return rc == 0;
         }
     }
 }

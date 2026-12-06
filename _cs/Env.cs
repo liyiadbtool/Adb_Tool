@@ -100,6 +100,13 @@ namespace AdbLogExport
         }
 
         // ==================== 切换 ====================
+        // 设备 shell 单引号转义：'abc' → 'a'\''bc'
+        private static string Shq(string s)
+        {
+            if (s == null) return "''";
+            return "'" + s.Replace("'", "'\\''") + "'";
+        }
+
         internal static void DoEnvSwitch(string name)
         {
             if (OFFLINE)
@@ -123,11 +130,14 @@ namespace AdbLogExport
             string[] vals = new string[] { p.Deploy, p.Https, p.Domain };
 
             // 一次调用：3 条 setprop + 3 条分段 getprop 校验
+            // 2026-12-02（代码规范审查 P1-R9）：ini 里的值以前直接塞进单引号，
+            // 值里带一个 ' 就能跳出引号改写整条设备命令；统一走 Shq 转义。
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < props.Length; i++)
             {
-                sb.Append("setprop '").Append(props[i]).Append("' '").Append(vals[i]).Append("'; ");
+                sb.Append("setprop ").Append(Shq(props[i])).Append(" ").Append(Shq(vals[i])).Append("; ");
             }
+
             for (int i = 0; i < props.Length; i++)
             {
                 sb.Append("echo '##").Append(i + 1).Append("'; getprop '").Append(props[i]).Append("'; ");

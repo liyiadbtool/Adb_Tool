@@ -68,16 +68,26 @@
   min-width:0;padding:0;margin:0;
   display:grid;place-items:center;
   border:0;background:transparent;
-  border-radius:8px;
+  border-radius:var(--r-3);
   color:inherit;cursor:pointer;
   transition:background .12s var(--ease-soft);
 }
-.tb-status > .wadb{display:inline-flex;}
+/* 2026-11-27（D17）：无线调试并入设备胶囊 —— 顶栏从 4 个点收成 3 个点
+   （root / 设备 / 日志）。.wadb 只保留 DOM 不占位：
+   #wadb-btn / #wadb-pop / #wadb-host 这些 id 仍在（门禁与 _check_v13 按 id 检查），
+   它的**子节点**在 buildDevPop() 里被整体搬进设备面板复用。 */
+.tb-status > .wadb{display:none;}
 .tb-status > .rootpill:hover,
 .tb-status > .wadb:hover,
 .tb-status > .logpill:hover,
 .tb-status > .device:hover{ background:var(--well); }
-.tb-status > .rootpill:focus-visible,
+/* 2026-11-29（用户反馈）：root 胶囊原来用 2px var(--accent) 画焦点环。
+   用户把强调色设成暖白 #EEE6DA，于是一圈 2px 白框看着像"被白色方块选中"。
+   root 是**状态指示**不是输入控件，焦点只需要"能看出在哪"，不需要抢眼：
+   改成 1px 中性描边 + 更大偏移（键盘用户仍能定位，日常不刺眼）。 */
+.tb-status > .rootpill:focus-visible{
+  outline:1px solid var(--border-strong);outline-offset:2px;
+}
 .tb-status > .wadb-btn:focus-visible,
 .tb-status > .logpill:focus-visible,
 .tb-status > .device:focus-visible{
@@ -124,7 +134,7 @@
 .tb-status .wadb-btn{
   width:var(--tb-hit);height:var(--tb-hit);
   padding:0;border:0;background:transparent;
-  display:grid;place-items:center;border-radius:8px;color:inherit;
+  display:grid;place-items:center;border-radius:var(--r-3);color:inherit;
 }
 .tb-status .wadb-btn .wdot{ background:var(--text-faint); }
 .tb-status .wadb-btn.on .wdot{
@@ -150,6 +160,25 @@
 .tb-status .device .dot{ background:var(--ok); }
 .tb-status .device .dot.off{ background:var(--err); }
 .tb-status .device .dot.none{ background:var(--text-faint); }
+
+/* 2026-11-27（D17）：无线已连接时，在设备圆点右上角叠一个小 wifi 弧。
+   状态来源就是既有的 .wadb-btn.on（onWadb 里 toggle），不新造全局变量；
+   syncWadbArc() 只负责把它镜像成 .device.wifion。 */
+.tb-status .device{ position:relative; }
+.tb-status .device .warc{
+  display:none;
+  position:absolute;right:0;top:0;
+  width:12px;height:12px;
+  color:var(--accent);
+  pointer-events:none;
+  filter:drop-shadow(0 0 1.5px var(--surface));
+}
+.tb-status .device.wifion .warc{ display:block; }
+.tb-status .device .warc svg{
+  width:12px;height:12px;display:block;
+  stroke:currentColor;stroke-width:1.9;fill:none;
+  stroke-linecap:round;
+}
 
 /* 无线弹窗：进标题栏后必须 fixed 定位（absolute 会被标题栏的堆叠上下文压住） */
 .tb-status .wadb-pop{
@@ -183,7 +212,7 @@
 /* ---------------- §4 即时 tooltip ---------------- */
 .tb-tip{
   position:fixed;z-index:220;
-  padding:5px 10px;border-radius:8px;
+  padding:5px 10px;border-radius:var(--r-3);
   font-size:12px;line-height:1.4;
   color:var(--text);
   background:var(--tb-tip-bg);
@@ -201,7 +230,7 @@
   padding-top:6px;padding-bottom:6px;
 }
 #page-cmd .inputbar .field .pmt{
-  line-height:1.55;
+  line-height:1.7;
   padding-top:1px;
 }
 #page-cmd .inputbar textarea{
@@ -209,7 +238,7 @@
   resize:none;border:0;outline:none;background:transparent;
   color:var(--text);
   font-family:var(--font-mono);
-  font-size:13px;line-height:1.55;
+  font-size:13px;line-height:1.7;
   padding:0;
   max-height:calc(1.55em * 5);   /* 最多 5 行，再多内部滚动 */
   overflow-y:auto;
@@ -248,11 +277,1712 @@
 .set-zoom-row{ display:flex;align-items:center;gap:8px;margin-top:6px; }
 .set-zoom-row .set-sel{ flex:1 1 auto; }
 .set-zoom-val{
-  font-family:var(--font-mono);font-size:12.5px;
+  font-family:var(--font-mono);font-size:13px;
   color:var(--text-dim);min-width:44px;text-align:right;
 }
 
 /* ---------------- §8 细节：页签上移后的衔接 ---------------- */
 /* 顶栏删掉后页签直接贴标题栏，靠这条内阴影和标题栏分开，避免两行糊成一片 */
-.tabs{ box-shadow:inset 0 -1px 0 var(--border); }
+/* ==========================================================================
+   A32 LAYER · 动效三件套（2026-11-21 用户第 6 批需求）
+   --------------------------------------------------------------------------
+   需求：
+     1) 页签当前项用半透明玻璃胶囊做底；切换时胶囊滑到新位置，
+        移动中沿方向拉长（拉伸），到位弹性回弹；胶囊边缘一圈细高光。
+     2) 点击按钮原位放大为详情视图，关闭时原路收回。
+     3) 指令导航做成底部居中的浮动玻璃停靠栏，只放图标；
+        悬停时当前图标放大、相邻图标跟随放大；上方显示名称。
+
+   设计约束（改之前先读）：
+     ⚠ 1) 胶囊是**独立定位层**（.tab-glider），不能给 .tab 自己加背景，
+        否则滑块移动时两个底色会重叠打架。
+     ⚠ 2) 弹性回弹只能用 transform，不能用 width/left 动画 ——
+        后者每帧触发布局重排，页签多了会掉帧。
+     ⚠ 3) 容器 .tabs 必须 position:relative，滑块用 translateX 定位。
+     ⚠ 4) 详情视图用 FLIP 思路：先量卡片矩形，再把面板定位到该矩形，
+        然后过渡到目标尺寸 —— 这样才是"从原位长出来"，不是"凭空出现"。
+     ⚠ 5) 停靠栏（需求3）在**窄屏**下与现有左侧导航冲突，
+        所以只在指令页启用、且宽度 >= 960 时显示；小窗自动退回原导航。
+   ========================================================================== */
+
+/* ---------- 顶部页签：玻璃胶囊滑块（2026-11-22 恢复）----------
+   ⚠ 教训：第 8 批需求说的「页签标签底部的滑动条去除」指的是
+     **指令页左侧导航标签**下方那条可拖的宽度分隔条（.qsplit），
+     不是顶部这三个页签（指令/终端/文件）的胶囊动效。
+     上一轮删错了，这里原样恢复。 */
+.tabs{ position:relative; }
+
+/* 胶囊本体：半透明玻璃 + 边缘细高光 */
+.tab-glider{
+  position:absolute;
+  top:50%;
+  left:0;
+  height:36px;
+  margin-top:-18px;
+  border-radius:var(--r-pill);
+  pointer-events:none;
+  z-index:0;
+
+  /* 半透明玻璃底：不用实色 accent，否则"玻璃"不成立 */
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--accent) 30%, transparent) 0%,
+      color-mix(in srgb, var(--accent) 18%, transparent) 100%);
+  -webkit-backdrop-filter:blur(14px) saturate(180%);
+  backdrop-filter:blur(14px) saturate(180%);
+
+  /* 边缘一圈细高光：外描边 + 内顶部亮线 + 外发光 */
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, var(--accent) 55%, white),
+    inset 0 -1px 0 0 color-mix(in srgb, var(--accent) 25%, transparent),
+    inset 1px 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent),
+    inset -1px 0 0 0 color-mix(in srgb, var(--accent) 30%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent),
+    0 2px 10px -2px color-mix(in srgb, var(--accent) 55%, transparent),
+    0 6px 22px -8px color-mix(in srgb, var(--accent) 45%, transparent);
+
+  /* 位移：走弹簧曲线；宽度变化单独给，避免拉伸影响定位 */
+  transition:
+    transform 380ms cubic-bezier(.34,1.56,.64,1),
+    width 240ms cubic-bezier(.22,1,.36,1),
+    opacity 180ms linear;
+
+  opacity:0;
+  will-change:transform,width;
+}
+.tab-glider.on{ opacity:1; }
+
+/* 胶囊滑过高亮扫光（移动瞬间的一道流光，强化"液态"感） */
+.tab-glider::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  background:linear-gradient(100deg,
+    transparent 20%,
+    color-mix(in srgb, var(--accent) 55%, white) 50%,
+    transparent 80%);
+  opacity:0;
+  transition:opacity 200ms linear;
+}
+.tab-glider.moving::after{ opacity:.55; }
+
+/* 激活页签文字要在胶囊之上，且不能自己再画底 */
+.tabs .tab{ position:relative; z-index:1; }
+.tabs .tab.active{
+  background:transparent !important;
+  border-color:transparent !important;
+  box-shadow:none !important;
+  color:var(--accent) !important;
+}
+.tabs .tab.active svg{ stroke:var(--accent); }
+
+/* 浅色/护眼下"半透明 + 提饱和"容易糊，给实一点但仍保留玻璃感 */
+[data-theme="light"] .tab-glider,
+[data-theme="eye"] .tab-glider{
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--accent) 22%, var(--chrome-solid)) 0%,
+      color-mix(in srgb, var(--accent) 12%, var(--chrome-solid)) 100%);
+  box-shadow:
+    inset 0 1px 0 0 var(--rim-strong),
+    inset 0 -1px 0 0 color-mix(in srgb, var(--accent) 18%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent),
+    0 2px 10px -2px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+/* 2026-11-22：.qz-mask / .qz-panel / .qz-* 整套详情弹窗样式已删除
+   （配合 JS 侧同步移除，恢复"点卡片直接执行"）。 */
+
+/* ==========================================================================
+   需求1（第 7 批）：左侧导航的「图标形态」+ 名称开关
+   --------------------------------------------------------------------------
+   背景：底部 Dock 已按用户要求删除，但它的两个交互特征要保留下来，
+         迁到左侧导航上：
+           ① 图标化：每个分组一个图形图标
+           ② 悬停放大 + 名称气泡（只在「不显示名称」时才有气泡）
+   两种形态由 body[data-navlabels] 驱动：
+           "1"（默认）= 图标 + 名称 + 计数，宽 --nav-w
+           "0"        = 仅图标居中，导航栏自适应收窄，间隔加大
+   ⚠ 收窄用 CSS 变量 --nav-w 控制，不写死宽度 —— 与既有的导航宽度拖拽共存
+     （用户拖过宽度时以他为先，切到图标态时也不覆盖他的偏好）。
+   ========================================================================== */
+
+/* ---------- 图标徽章 ---------- */
+.qnav-item .qico2{
+  flex:0 0 auto;
+  width:22px;height:22px;
+  display:grid;place-items:center;
+  border-radius:var(--r-2);
+  color:var(--text-dim);
+  transition:color 160ms linear, background 160ms linear;
+}
+.qnav-item .qico2 svg{
+  width:16px;height:16px;
+  stroke:currentColor;fill:none;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+  pointer-events:none;
+}
+.qnav-item.active .qico2{ color:var(--accent); }
+.qnav-item:hover .qico2{ color:var(--text); }
+
+/* 名称在标签里，方便整体隐藏/显示
+   2026-11-22（第 8 批需求1）：用户要求「显示名称时要完整显示，不能出现 ...」。
+   原来用 ellipsis + nowrap，导航宽 148px 时"Scrcpy投屏""自定义指令"会被截断。
+   现在改成：不截断、允许在词间断行（兜底），并且把导航默认宽度调宽一点，
+   让绝大多数分组名一行放得下；只有极长的才折成两行，绝不出现省略号。 */
+.qnav-item .qname2{
+  flex:1 1 auto;
+  min-width:0;
+  white-space:normal;          /* 允许换行，而不是截断 */
+  overflow-wrap:break-word;
+  word-break:break-word;
+  line-height:1.25;
+}
+
+/* ---------- 名称气泡（仅图标态悬停时出现） ---------- */
+/* 2026-11-22（修底部横向滚动条的真根因）：
+   原来这里是 position:absolute + left:calc(100% + 10px) ——
+   气泡整体定位在 .qnav-item **右侧外面**。
+   绝对定位的溢出会被算进最近滚动容器（.quick-nav）的 scrollWidth，
+   于是 .quick-nav 的 scrollWidth 从 148 涨到 237，横向滚动条就是这么来的。
+   （滑块几乎占满整行 = 只溢出一点点的经典特征。）
+
+   而且加上 overflow-x:hidden 之后，气泡本身也会被裁掉 —— 两条路都走不通。
+
+   所以改成 display:none，不再参与布局：scrollWidth 恢复正常，也不会被裁。
+   图标态的提示改用原生 title 属性（见 quickRenderNav 里的 title=...），
+   浏览器 tooltip 足够用，而且零副作用。
+   标签态不需要气泡 —— .qname2 是 white-space:normal 完整换行显示，没有截断。 */
+.qnav-item .qnav-tip{
+  display:none;
+}
+
+/* ==========================================================================
+   形态 B：不显示名称（data-navlabels="0"）
+   ========================================================================== */
+body[data-navlabels="0"] .qnav-item .qname2,
+body[data-navlabels="0"] .qnav-item .qcnt{
+  display:none;
+}
+body[data-navlabels="0"] .qnav-item{
+  justify-content:center;
+  padding:6px 0;
+  gap:0;
+  /* 间隔加大：图标态下每项高度撑开，触达面积不缩水 */
+  margin-bottom:4px;
+}
+body[data-navlabels="0"] .qnav-item .qico2{
+  width:32px;height:32px;
+  border-radius:var(--r-3);
+}
+body[data-navlabels="0"] .qnav-item .qico2 svg{
+  width:19px;height:19px;
+}
+/* 图标态：悬停放大（当前 1.18，与相邻形成轻微磁吸） */
+body[data-navlabels="0"] .qnav-item:hover{
+  transform:scale(1.10);
+  z-index:5;
+}
+/* 2026-11-22：原来这里有一条 .qnav-tip 的 hover 显示规则。
+   气泡已改 display:none（见上方说明），这条规则随之失效，故删除。 */
+body[data-navlabels="0"] .qnav-item:hover .qico2{
+  background:var(--accent-soft);
+  color:var(--accent);
+}
+
+/* 图标态下选中项：左侧竖条改成整块底色 + 外发光 */
+body[data-navlabels="0"] .qnav-item.active{
+  background:var(--accent-soft);
+}
+body[data-navlabels="0"] .qnav-item.active .qico2{
+  color:var(--accent);
+  box-shadow:0 0 0 1px color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+/* 图标态：导航栏整体收窄。
+   2026-11-22（需求6）：宽度改自适应后，--nav-w 不再驱动 .quick-nav，
+   所以这里直接覆盖 .quick-nav 的宽度（且不设 max-width，避免被 240px 限制）。 */
+body[data-navlabels="0"]{ --nav-w:auto; }
+body[data-navlabels="0"] .quick-nav{
+  width:64px;
+  min-width:64px;
+  max-width:64px;
+}
+
+/* 图标态下隐藏「导航分隔条」的拖拽提示（宽度已由形态决定，拖了也会被覆盖，
+   避免用户以为拖不动是坏的） */
+/* 2026-11-22：.qsplit 已删除，对应的 cursor 规则一并移除 */
+
+/* ==========================================================================
+   需求3（第 7 批）：文件页内的二级分组导航
+   --------------------------------------------------------------------------
+   三个分组：数据互传 / UI 比对 / 文本阅读。
+   视觉沿用指令页左侧导航的语言（图标 + 名称 + 选中竖条），
+   但这里是**顶部横向**排布 —— 因为文件页本身要吃掉整个右侧宽度，
+   再塞一列纵向导航会把文件双栏挤窄了。
+   ========================================================================== */
+#page-file{
+  flex-direction:column;
+}
+
+.filenav{
+  flex:0 0 auto;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  padding:8px 12px 0;
+  border-bottom:1px solid var(--border);
+}
+
+.filenav-item{
+  position:relative;
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  height:34px;
+  padding:0 14px;
+  border:none;
+  border-radius:var(--r-3) var(--r-3) 0 0;
+  background:transparent;
+  color:var(--text-dim);
+  font-family:inherit;
+  font-size:13px;
+  font-weight:500;
+  cursor:pointer;
+  transition:background 160ms linear, color 160ms linear;
+}
+.filenav-item .qico2{
+  width:20px;height:20px;
+  display:grid;place-items:center;
+  color:inherit;
+}
+.filenav-item .qico2 svg{
+  width:15px;height:15px;
+  stroke:currentColor;fill:none;
+  stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+}
+.filenav-item .qname2{
+  white-space:nowrap;
+}
+/* 横向排布不需要气泡（名称已经在旁边），只在图标态才用得上 */
+.filenav-item .qnav-tip{ display:none; }
+
+.filenav-item:hover{
+  background:var(--surface-hover);
+  color:var(--text);
+}
+.filenav-item.active{
+  background:var(--accent-soft);
+  color:var(--accent);
+  font-weight:600;
+}
+/* 选中项底部一条强调色横线，替代左竖条（横向导航的常规做法） */
+.filenav-item.active::after{
+  content:"";
+  position:absolute;
+  left:12px;right:12px;bottom:0;
+  height:2px;
+  border-radius:var(--r-pill);
+  background:var(--accent);
+  box-shadow:0 0 8px var(--accent);
+}
+
+/* 子视图容器：只有 .active 的显示，其余完全隐藏 */
+.filenav-body{
+  flex:1 1 auto;
+  min-height:0;
+  position:relative;
+  display:flex;
+}
+.fileview{
+  display:none;
+  flex:1 1 auto;
+  min-width:0;
+  min-height:0;
+  flex-direction:column;
+}
+.fileview.active{
+  display:flex;
+}
+
+/* 图标形态（导航栏不显示名称）时，文件页导航也一起收成纯图标 */
+/* 2026-11-22（第 8 批需求2）：仅图标态下文件页导航出现重叠错乱，修这里。
+   原写法只把 padding 从 14 改成 11，但 .filenav-item 仍是 inline-flex + gap:7px，
+   名称隐藏后 gap 依然参与宽度计算，加上各项文字长度不同 → 实际宽度不一致，
+   相邻按钮挤在一起、底部选中线互相压住。
+   改成：图标态下一律固定宽度（42px）、gap 归零、靠 .filenav 的 gap 统一间隔。 */
+/* ============================================================================
+   2026-11-22（需求）：仅图标态下文件页 tab「标题和图重叠」的真正原因
+   ----------------------------------------------------------------------------
+   前两次都在改 .qname2（标题）的隐藏，方向错了。真正的重叠源是
+   **悬停气泡 .qnav-tip**：
+     · 图标态下按钮只有 42px 宽，而气泡文字「数据互传」约 60px，比按钮还宽
+     · .qnav-tip 是 position:absolute，.filenav 又没有 overflow:hidden
+     · 原规则直接给了 display:block（常显），于是气泡从按钮中心向两侧溢出，
+       压在相邻图标上 —— 看起来就是「标题和图标重叠」
+
+   修法三条：
+     ① 气泡平时 opacity:0 且 pointer-events:none，只在 hover 时浮现
+     ② .filenav 容器允许溢出（气泡要能露出来）+ 抬高层级，避免被右侧内容盖住
+     ③ 气泡自身 z-index 拉高，保证浮在图标之上而不是和图标混在一起
+   ============================================================================ */
+body[data-navlabels="0"] .filenav{ gap:4px; position:relative; z-index:6; overflow:visible; }
+body[data-navlabels="0"] .filenav-item{
+  width:42px;
+  min-width:42px;
+  max-width:42px;
+  padding:0;
+  gap:0;
+  position:relative;
+  justify-content:center;
+  flex:0 0 auto;
+}
+body[data-navlabels="0"] .filenav-item .qname2{ display:none; }
+
+/* 2026-11-22（修"图标偏左"的真根因）：
+   原来图标靠 justify-content:center 居中，但按钮里还有第三个子元素 .qnav-tip。
+   它虽然被设成 opacity:0，但**仍然参与 flex 布局**（且 .filenav-item 版
+   没有给 position:absolute —— 那个声明只写在 .qnav-item 上），
+   于是 flex 把 42px 分摊给"图标 + 隐藏的气泡"，图标就被挤到左边。
+   修法：图标改成绝对定位居中，不参与 flex 分配；气泡彻底 display:none。 */
+body[data-navlabels="0"] .filenav-item .qico2{
+  position:absolute;
+  left:50%; top:50%;
+  transform:translate(-50%, -50%);
+  width:26px; height:26px;
+}
+/* 图标态下彻底不显示气泡（用户要求"要隐藏标题仅显示图标"，
+   连悬停气泡也不要 —— 上轮改成 hover 才显示，仍不符合预期）。 */
+body[data-navlabels="0"] .filenav-item .qnav-tip{
+  display:none !important;
+}
+/* 选中线也收窄，避免跨到相邻项上 */
+body[data-navlabels="0"] .filenav-item.active::after{
+  left:8px;right:8px;
+}
+/* 2026-11-22：这里原来还有一条 `display:block` 的 hover 气泡规则，
+   会把上面刚设的 display:none 覆盖掉（用户看到"鼠标放上去显示名称"就是这个原因）。
+   连同这条 hover 一起删除 —— 图标态下一律不显示气泡。 */
+
+/* 文件页导航的图标态适配放在上面；这里补 UI 比对新增选项行的样式 */
+.ui-adv{
+  align-items:center;
+  gap:8px;
+  flex-wrap:wrap;
+}
+.ui-adv .ui-radio{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  font-size:12px;
+  color:var(--text-dim);
+  cursor:pointer;
+  white-space:nowrap;
+}
+.ui-adv .ui-radio input[type="checkbox"]{
+  width:13px;height:13px;
+  accent-color:var(--accent);
+  cursor:pointer;
+  margin:0;
+}
+.ui-adv .ui-radio:hover{ color:var(--text); }
+
+/* ============================================================================
+   2026-11-22（第 8 批需求）：设置面板新样式
+   ============================================================================ */
+
+/* ---------- 需求3：紧凑分段按钮（主题/字号等，按钮更小） ---------- */
+/* 2026-11-22（需求4/5）：设置项并排布局。
+   .set-row2  一行两列，各占一半；窄窗自动换行回上下两行。
+   .set-row3  一行三列（"显示"区的三个开关）。
+   两者都不留白：子项 flex:1 均分宽度。 */
+.set-row2{
+  display:flex;
+  gap:14px;
+  flex-wrap:wrap;         /* 窄窗自动换行（用户已确认允许） */
+  align-items:flex-start;
+}
+.set-row2 > .set-col{
+  flex:1 1 150px;         /* 2026-11-22：180→150，更容易同排 */
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.set-row2 > .set-col .set-h,
+.set-row3 > .set-col .set-h{
+  /* 并排时标题上间距归零，避免两列高度错位 */
+  margin:0;
+  font-size:12px;
+}
+
+.set-row3{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+  align-items:flex-start;
+}
+.set-row3 > .set-col{
+  flex:1 1 100px;         /* 2026-11-22：140→100，"显示"三组更容易同排 */
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+}
+.set-row3 > .set-col .set-h{ margin:0; }
+
+/* 2026-11-22（需求2/4/5）：按钮组改成"撑满一行 + 按钮均分宽度"。
+   原来是 inline-flex + align-self:flex-start，只占内容宽度，右侧留白一片，
+   用户明确要求「自适应大小一行，不要留白」。
+   现在：display:flex 撑满父容器，按钮 flex:1 均分；
+   窄窗放不下时按 flex-wrap 自动换行（需求："允许自动换行，按钮布局大小要合理"）。 */
+.set-seg-compact{
+  display:flex;
+  width:100%;
+  gap:2px;
+  padding:2px;
+  border-radius:var(--r-2);
+  background:var(--surface);
+  border:1px solid var(--border);
+  flex-wrap:wrap;
+}
+.set-seg-compact button{
+  flex:1 1 auto;
+  min-width:40px;          /* 兜底下限：极窄窗口下不压成一条缝 */
+  height:30px;             /* 2026-11-22：26→30，独占一行后按钮可以更舒展好点 */
+  padding:0 8px;
+  border:none;
+  border-radius:var(--r-1);
+  background:transparent;
+  color:var(--text-dim);
+  font-family:inherit;
+  font-size:12px;
+  cursor:pointer;
+  transition:background 140ms linear, color 140ms linear;
+  white-space:nowrap;
+  text-align:center;
+}
+.set-seg-compact button:hover{ color:var(--text); background:var(--surface-hover); }
+.set-seg-compact button.on{
+  background:var(--accent);
+  color:var(--on-accent);
+  font-weight:600;
+}
+
+/* ---------- 需求4：强调色滑动条 ---------- */
+.accent-slider{
+  padding:4px 0 2px;
+}
+/* ---- 当前色预览（Apple 风格：色点 + 名称 + 等宽 HEX）---- */
+.as-now{
+  display:flex; align-items:center; gap:9px;
+  margin-bottom:9px;
+}
+.as-now-dot{
+  width:22px; height:22px; flex:0 0 22px;
+  border-radius:50%;
+  background:var(--accent);
+  box-shadow:
+    inset 0 1px 0 var(--rim-strong),
+    inset 0 -1px 2px var(--shadow-sm),
+    0 1px 4px var(--shadow-sm);
+  transition:background 180ms linear;
+}
+.as-now-name{
+  font-family:var(--font-ui); font-size:13px; font-weight:600;
+  color:var(--text);
+}
+.as-now-hex{
+  font-family:var(--font-mono); font-size:11px;
+  color:var(--text-faint); letter-spacing:.04em;
+  margin-left:auto;
+}
+.as-track{
+  position:relative;
+  height:10px;
+  border-radius:var(--r-pill);
+  box-shadow:
+    inset 0 1px 0 var(--rim),
+    inset 0 -1px 2px var(--shadow-sm),
+    0 1px 3px var(--shadow-sm);
+  cursor:pointer;
+}
+.as-ticks{ position:absolute; inset:0; pointer-events:none; }
+.as-ticks i{
+  position:absolute;
+  top:50%; width:1px; height:6px;
+  margin-top:-3px;
+  background:var(--rim-strong);
+  box-shadow:0 0 2px var(--shadow-sm);
+}
+.as-thumb{
+  position:absolute;
+  top:50%; left:0;
+  width:16px; height:16px;
+  margin-top:-8px; margin-left:-8px;
+  pointer-events:none;
+  transition:transform 160ms var(--ease-spring);
+}
+.as-ring{
+  position:absolute; inset:0;
+  border-radius:50%;
+  border:2px solid var(--rim-strong);
+  box-shadow:0 0 0 1px var(--shadow-sm), 0 2px 6px var(--shadow-sm);
+}
+.as-dot{
+  position:absolute; inset:5px;
+  border-radius:50%;
+  background:var(--accent);
+  transition:background 120ms linear;
+}
+.as-input{
+  position:absolute;
+  left:0; right:0; top:0;
+  width:100%; height:16px;
+  opacity:0;
+  cursor:pointer;
+  -webkit-appearance:none;
+  appearance:none;
+}
+.as-input::-webkit-slider-thumb{
+  -webkit-appearance:none;
+  width:22px; height:22px;
+}
+
+/* ---------- 需求5/9/10：工具区按钮（圈起来的问号 + 文字） ---------- */
+.set-link .q-badge{
+  flex:0 0 auto;
+  width:17px; height:17px;
+  display:inline-grid;
+  place-items:center;
+  border-radius:50%;
+  border:1.4px solid currentColor;
+  font-size:11px;
+  font-weight:700;
+  line-height:1;
+  opacity:.85;
+}
+
+/* 关于弹层内部排版 */
+.about-box{
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+.about-row{
+  display:flex;
+  gap:10px;
+  align-items:baseline;
+  font-size:13px;
+  line-height:1.7;
+}
+.about-row .ak{
+  flex:0 0 64px;
+  color:var(--text-faint);
+  font-size:12px;
+}
+.about-row .av{
+  flex:1 1 auto;
+  color:var(--text);
+  word-break:break-all;
+}
+.about-row .av.mono{
+  font-family:var(--font-mono);
+  font-size:12px;
+  color:var(--text-dim);
+}
+.about-desc{
+  font-size:12px;
+  color:var(--text-dim);
+  line-height:1.9;
+  padding-top:8px;
+  border-top:1px solid var(--border);
+}
+
+/* ============================================================================
+   2026-11-22（需求）：Monkey 稳定性测试页样式
+   ============================================================================ */
+.mk-wrap{
+  flex:1; min-height:0;
+  display:flex; flex-direction:column;
+  gap:10px; padding:12px 14px 18px;
+  /* 2026-11-23：原来是 overflow:hidden，窗口一矮下面的"输出框/开始遍历"就永远看不到，
+     也没有滚动条可拉。改成纵向可滚：整页内容（部署状态 → 应用清单 → 参数 →
+     输出区）一起滚，用户能看到底部。
+     注意子项都是 flex:0 0 auto，所以不会被压扁；横向仍隐藏，避免出现横向滚动条。 */
+  overflow-y:auto; overflow-x:hidden;
+}
+.mk-panel{
+  flex:0 0 auto;
+  display:flex; flex-direction:column; gap:9px;
+  padding:12px 14px;
+  border:1px solid var(--border);
+  border-radius:var(--r-4);
+  background:var(--surface);
+}
+.mk-row{
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;
+}
+.mk-lbl{
+  font-size:12px; color:var(--text-dim);
+  white-space:nowrap; flex:0 0 auto;
+}
+.mk-inp{
+  flex:1 1 200px; min-width:0;
+  height:30px; padding:0 10px;
+  border:1px solid var(--edge); border-radius:var(--r-2);
+  background:var(--well); color:var(--text);
+  font-family:var(--font-ui); font-size:13px;
+  outline:none;
+}
+.mk-inp:focus{ border-color:var(--accent); }
+.mk-inp.mk-num{ flex:0 0 88px; text-align:center; }
+.mk-chk{
+  display:inline-flex; align-items:center; gap:5px;
+  font-size:12px; color:var(--text-dim);
+  cursor:pointer; white-space:nowrap;
+}
+.mk-chk input{ accent-color:var(--accent); }
+.mk-seg{
+  display:inline-flex; gap:2px; padding:2px;
+  border:1px solid var(--border); border-radius:var(--r-2);
+  background:var(--well);
+}
+.mk-seg button{
+  height:26px; padding:0 12px; border:0; border-radius:var(--r-1);
+  background:transparent; color:var(--text-dim);
+  font-family:inherit; font-size:12px; cursor:pointer;
+  transition:background 140ms linear, color 140ms linear;
+  white-space:nowrap;
+}
+.mk-seg button:hover{ color:var(--text); background:var(--surface-hover); }
+.mk-seg button.on{
+  background:var(--accent); color:var(--on-accent); font-weight:600;
+}
+.mk-actions{ margin-top:2px; }
+.mk-state{
+  font-size:12px; color:var(--text-faint); white-space:nowrap;
+}
+.mk-est{
+  font-size:12px; color:var(--text-faint); white-space:nowrap;
+}
+.mk-state.running{ color:var(--accent); font-weight:600; }
+
+/* 统计卡 */
+.mk-stats{
+  flex:0 0 auto;
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+}
+.mk-stat{
+  display:flex; flex-direction:column; align-items:center; gap:1px;
+  min-width:72px; padding:6px 10px;
+  border:1px solid var(--border); border-radius:var(--r-3);
+  background:var(--surface);
+}
+.mk-stat-v{
+  font-size:16px; font-weight:700; color:var(--text);
+  font-family:var(--font-mono); line-height:1.15;
+}
+.mk-stat-v.bad{ color:var(--err); }
+.mk-stat-k{ font-size:11px; color:var(--text-faint); }
+
+/* 输出区 */
+/* 2026-11-26（D1 纵向）：异步填充的容器先占住高度，数据回来不再顶动下方 */
+.apk-out{ min-height: 150px; }
+.mk-out{
+  /* 2026-11-23：外层 .mk-wrap 变成可滚之后，输出框不能再 flex:1 撑满 ——
+     那会让它在滚动容器里恒等于剩余空间，用户永远滚不到底部内容。
+     改成固定最小高度 + 自适应：内容多时自己滚，内容少时不占位。 */
+  flex:0 0 auto; min-height:180px; max-height:320px;   /* 2026-11-26：120→180，减少异步填充时的高度跳变 */
+  /* 2026-11-22：纵向滚、横向禁。原来 overflow:auto 两向都滚，
+     输出区里一条长行就会顶出横向滚动条（同左导航那个 bug 的成因）。 */
+  overflow-y:auto; overflow-x:hidden;
+  padding:10px 12px;
+  border:1px solid var(--border); border-radius:var(--r-4);
+  background:var(--well);
+  font-family:var(--font-mono); font-size:12px; line-height:1.7;
+  color:var(--text-dim);
+  white-space:pre-wrap; word-break:break-all;
+}
+.mk-empty{ color:var(--text-faint); font-family:var(--font-ui); font-size:12px; }
+.mk-out .mk-l-crash{ color:var(--err); font-weight:600; }
+.mk-out .mk-l-anr{ color:var(--accent); font-weight:600; }
+.mk-out .mk-l-ok{ color:var(--accent); }
+.mk-out .mk-l-cmd{ color:var(--accent); }
+
+
+/* 多包清单（2026-11-22） */
+.mk-listwrap{
+  flex:1 1 100%;
+  display:flex; flex-direction:column; gap:6px;
+  min-width:0;
+}
+.mk-listbar{
+  display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+}
+.mk-listcnt{
+  font-size:12px; color:var(--text-faint); white-space:nowrap;
+}
+.mk-list{
+  max-height:180px; min-height:60px;
+  overflow-y:auto; overflow-x:hidden;
+  border:1px solid var(--border); border-radius:var(--r-3);
+  background:var(--well);
+  padding:4px;
+  display:flex; flex-direction:column; gap:2px;
+}
+.mk-list-empty{
+  padding:16px 10px; text-align:center;
+  font-size:12px; color:var(--text-faint);
+}
+.mk-app{
+  display:flex; align-items:center; gap:8px;
+  padding:5px 8px;
+  border-radius:var(--r-2);
+  font-size:13px;
+  cursor:pointer;
+}
+.mk-app:hover{ background:var(--surface-hover); }
+.mk-app input[type=checkbox]{
+  accent-color:var(--accent);
+  flex:0 0 auto;
+}
+.mk-app-name{
+  flex:0 0 auto; min-width:0;
+  color:var(--text);
+  max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.mk-app-pkg{
+  flex:1 1 auto; min-width:0;
+  font-family:var(--font-mono); font-size:11px;
+  color:var(--text-faint);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.mk-app .mk-app-del{
+  flex:0 0 auto;
+  width:20px; height:20px;
+  border:0; border-radius:var(--r-1);
+  background:transparent; color:var(--text-faint);
+  cursor:pointer; font-size:13px; line-height:1;
+  display:flex; align-items:center; justify-content:center;
+}
+.mk-app .mk-app-del:hover{
+  background:var(--err-soft); color:var(--err);
+}
+.mk-listadd{
+  display:flex; gap:6px;
+}
+.mk-hint{
+  font-size:12px; color:var(--text-faint); line-height:1.6;
+}
+
+/* ============================================================================
+   2026-11-22：Monkey 页的二级页签（原生 Monkey / Fastbot）
+   ============================================================================ */
+/* ============================================================================
+   2026-11-22（第 18 批 A1）：Monkey 二级导航改成**下划线式**，对齐文件页。
+   ----------------------------------------------------------------------------
+   原来这里是"卡片式"（有边框 + 选中凸起，像浏览器标签），
+   而文件页是"下划线式"（无边框 + 选中底部强调线）。两处层级完全相同，
+   风格却不一样。统一成下划线式的理由：
+     · 外层一级页签已经是胶囊式，二级再用卡片式会出现"两层标签打架"
+     · 二级用轻量下划线，层级更清楚
+   ============================================================================ */
+.mk-subtabs{
+  flex:0 0 auto;
+  display:flex; gap:6px;
+  padding:8px 12px 0;
+  border-bottom:1px solid var(--border);
+}
+.mk-subtabs button{
+  position:relative;
+  display:inline-flex; align-items:center; gap:7px;
+  height:34px; padding:0 14px;
+  border:none;
+  border-radius:var(--r-3) var(--r-3) 0 0;
+  background:transparent;
+  color:var(--text-dim);
+  font-family:var(--font-ui); font-size:13px; font-weight:500;
+  cursor:pointer;
+  transition:background 160ms linear, color 160ms linear;
+}
+.mk-subtabs button svg{
+  width:15px; height:15px;
+  stroke:currentColor; fill:none;
+  stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+}
+.mk-subtabs button:hover{ color:var(--text); background:var(--surface-hover); }
+.mk-subtabs button.on{
+  color:var(--accent);
+  background:var(--accent-soft);
+  font-weight:600;
+}
+/* 选中项底部强调线（与 .filenav-item.active::after 同款） */
+.mk-subtabs button.on::after{
+  content:"";
+  position:absolute; left:12px; right:12px; bottom:0;
+  height:2px; background:var(--accent);
+}
+/* 子页容器：撑满剩余高度 */
+.mk-sub{
+  flex:1 1 auto; min-height:0;
+  display:flex; flex-direction:column;
+}
+
+/* Fastbot 部署状态徽标 */
+.fb-status{
+  font-size:12px; font-weight:600;
+  padding:2px 9px;
+  border-radius:var(--r-pill);
+  background:var(--well);
+  color:var(--text-faint);
+  border:1px solid var(--border);
+  white-space:nowrap;
+}
+.fb-status.ok{
+  color:var(--accent);
+  border-color:var(--accent);
+  background:var(--accent-soft);
+}
+.fb-status.bad{
+  color:var(--err);
+  border-color:var(--err);
+  background:var(--err-soft);
+}
+.fb-status.warn{
+  color:var(--accent);
+  border-color:var(--accent);
+}
+
+/* ============================================================================
+   2026-11-22（需求）：诊断页
+   ----------------------------------------------------------------------------
+   第 2 版：用户反馈「内容显示不全、交互体验极差」，重做。
+
+   ★ 上一版有个真 bug（不是审美问题）：
+     .diag-scroll 是 flex column，.diag-card 作为 flex 子项默认 flex-shrink:1，
+     窗口高度不够时每张卡片被压扁；而 .diag-card 有 overflow:hidden（为了圆角），
+     超出部分直接被裁掉 —— 裁剪发生在卡片内部，所以连滚动条都没有。
+     表现就是「本机信息只显示 6 行、下面四张卡全空」。
+     修法：.diag-card{flex:0 0 auto}，永不被压缩。
+
+   ★ 布局改版（参考 vsFetch / Sysinfo-php / ATS 的分组网格思路）：
+     · 宽屏 ≥900px：两列网格，adb+连通性一行、资源+历史一行
+       本机/车机内容多，内部再拆两列（13 行→7 行高）
+     · 窄屏：单列，内部也单列
+     · 卡片可折叠（点标题），状态存 localStorage
+     · 复制按钮常驻可见（原来 hover 才出，用户明确要求改）
+     · 存储/CPU 用进度条（比纯文字直观）
+   ============================================================================ */
+.diag-wrap{
+  flex:1 1 auto; min-height:0;
+  display:flex; flex-direction:column;
+}
+.diag-bar{
+  flex:0 0 auto;
+  display:flex; align-items:center; gap:8px;
+  padding:12px 18px;
+  border-bottom:1px solid var(--border);
+}
+.diag-title{ font-size:14px; font-weight:700; color:var(--text); }
+.diag-sub{ font-size:12px; color:var(--text-faint); }
+
+/* 2026-11-29：.diag-fmt（复制格式下拉）已按用户要求删除，对应样式一并去掉。 */
+
+/* 滚动容器：flex 网格 */
+/* ============================================================================
+   2026-11-22（第 16 批）：仪表（Cluster）页
+   ----------------------------------------------------------------------------
+   布局参考 ClusterDebugTool：一行放芯片/状态/登录按钮，一行放凭据（仅 8295），
+   一行放投屏参数，下面是说明和日志。
+   ============================================================================ */
+/* ============================================================================
+   2026-11-22（第 19 批 C1~C3）：H5 管理 —— 分组容器式
+   ----------------------------------------------------------------------------
+   结构：顶栏（+ 添加分组） → 分组列表（每个分组 = 组头 + 条目 + 行内新增行）
+   视觉：分组用细边框卡片，组头有名字和计数，条目行右侧常驻三个操作。
+   ============================================================================ */
+.h5-wrap{
+  height:100%; display:flex; flex-direction:column;
+  padding:14px 18px;
+  min-height:0;
+}
+
+/* 顶栏 */
+.h5-bar{
+  flex:0 0 auto;
+  display:flex; align-items:center; gap:10px;
+  padding-bottom:10px;
+  border-bottom:1px solid var(--border);
+}
+.h5-bar-hint{
+  font-size:11.5px; color:var(--text-faint);
+}
+
+/* 分组列表 */
+.h5-body{
+  flex:1 1 auto; min-height:0;
+  overflow-y:auto;
+  margin-top:12px;
+  scrollbar-gutter:stable;
+}
+
+.h5-group{
+  border:1px solid var(--border);
+  border-radius:var(--r-4);
+  background:var(--surface);
+  margin-bottom:10px;
+  overflow:hidden;
+}
+
+/* 组头 */
+.h5-ghead{
+  display:flex; align-items:center; gap:8px;
+  padding:9px 12px;
+  background:var(--surface-2);
+  border-bottom:1px solid var(--border);
+}
+.h5-gname{
+  font-size:13px; font-weight:600; color:var(--text);
+}
+.h5-gcount{
+  font-size:10.5px; color:var(--text-faint);
+  font-family:var(--font-mono);
+  padding:0 6px; border-radius:var(--r-pill);
+  background:var(--bg);
+}
+
+/* 条目容器 */
+.h5-gitems{
+  padding:6px 8px;
+}
+.h5-gempty{
+  padding:12px 6px;
+  font-size:11.5px; color:var(--text-faint);
+}
+
+/* 条目行：名称 | 链接 | 操作 */
+.h5-item{
+  display:flex; align-items:center; gap:10px;
+  padding:7px 8px;
+  border-radius:var(--r-2);
+  transition:background 120ms linear;
+}
+.h5-item:hover{ background:var(--surface-hover); }
+.h5-name{
+  flex:0 0 180px; min-width:0;
+  font-size:12.5px; font-weight:600; color:var(--text);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.h5-url{
+  flex:1 1 auto; min-width:0;
+  font-family:var(--font-mono); font-size:11px; color:var(--text-faint);
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.h5-acts{
+  flex:0 0 auto; display:flex; gap:5px;
+}
+
+/* 行内新增行 */
+.h5-item--new{
+  background:var(--well);
+  border:1px dashed var(--accent);
+  margin:4px 0;
+}
+.h5-new-name{ flex:0 0 180px; }
+.h5-new-url{ flex:1 1 auto; }
+.h5-ok{ border-color:var(--accent); color:var(--accent); }
+
+/* 删除类按钮的 hover 色由 .h5-gact--del / .h5-seg-del 各自负责，
+   用户明确要求删除按钮不要常驻红色，仅在 hover 时给语义提示。 */
+
+.h5-empty{
+  padding:40px 12px; text-align:center;
+  font-size:13px; color:var(--text-faint); line-height:1.9;
+}
+
+
+
+/* 2026-11-22（第 17 批需求 3）：投屏面板（含仪表区）
+   原来这里是独立页 #page-cluster，现在并进「指令 → Scrcpy投屏」分组。
+   布局：三个 csec 区块（屏幕投屏 / 仪表投屏 / 其它）+ 底部日志。 */
+.cast-panel{
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  padding:14px 18px;
+  overflow-y:auto;
+}
+.csec{
+  margin-bottom:14px;
+}
+.csec-t{
+  font-size:11px; font-weight:600; letter-spacing:.04em;
+  color:var(--text-faint);
+  text-transform:uppercase;
+  margin-bottom:8px;
+  padding-bottom:5px;
+  border-bottom:1px solid var(--border);
+}
+.cgrid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(150px, 1fr));
+  gap:8px;
+}
+.cbtn{
+  display:flex; flex-direction:column; align-items:flex-start; gap:2px;
+  padding:9px 11px;
+  border:1px solid var(--border);
+  border-radius:var(--r-4);
+  background:var(--surface);
+  color:var(--text);
+  cursor:pointer;
+  text-align:left;
+  transition:border-color 120ms linear, background 120ms linear;
+}
+.cbtn:hover{ border-color:var(--accent); background:var(--surface-hover); }
+.cbtn:active{ transform:scale(.985); }
+.cbtn b{ font-size:13px; font-weight:600; }
+.cbtn span{ font-size:11px; color:var(--text-faint); font-family:var(--font-mono); }
+.cbtn--warn:hover{ border-color:var(--err); background:var(--err-soft); }
+
+/* ============================================================================
+   2026-11-23（第 20 批 S1）：屏幕投屏 = **快捷指令卡片**视觉
+   ----------------------------------------------------------------------------
+   用户要求"按快捷指令的样式实现"。对齐 .qcard 的关键特征：
+     · 深色卡片（--card）+ 细边框（--edge）+ 大圆角（--r-md）
+     · 左上播放图标 + 标题 + 灰色副标题（分辨率）
+     · hover 抬升 2px + 强调色边框 + 阴影
+   布局用网格自动排（两/三列），6 块屏不再拉成一长条。
+   ============================================================================ */
+.cgrid2{
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(168px, 1fr));
+  gap:9px;
+}
+.crow{
+  display:flex; align-items:flex-start; gap:9px;
+  width:100%;
+  padding:13px 14px;
+  border:1px solid var(--edge); border-radius:var(--r-md);
+  background:var(--card);
+  box-shadow:var(--shadow-card);
+  color:var(--text);
+  font-family:inherit;
+  text-align:left;
+  cursor:pointer;
+  transition:transform 160ms cubic-bezier(.2,.8,.2,1),
+             box-shadow 120ms linear,
+             border-color 120ms linear;
+}
+.crow:hover{
+  border-color:var(--accent);
+  transform:translateY(-2px);
+  box-shadow:var(--shadow-card-hover), 0 0 0 3px var(--accent-soft);
+}
+.crow:active{ transform:translateY(-1px) scale(.995); }
+
+/* 左上播放图标（和指令卡片的 .qico 同款观感） */
+.crow-ico{
+  flex:0 0 auto;
+  width:20px; height:20px; margin-top:1px;
+  display:flex; align-items:center; justify-content:center;
+  border-radius:var(--r-2);
+  background:var(--accent-soft);
+  color:var(--accent);
+  font-size:9px; line-height:1;
+}
+/* 文本块：标题在上、副标题在下 */
+.crow-txt{
+  flex:1 1 auto; min-width:0;
+  display:flex; flex-direction:column; gap:3px;
+}
+.crow-txt b{
+  font-size:13px; font-weight:600; color:var(--text);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.crow-sub{
+  font-size:11px; color:var(--text-faint); font-family:var(--font-mono);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+/* 未检测到的屏：图标转灰、副标题调淡，**按钮仍然可点** */
+.crow--miss .crow-ico{ background:var(--surface-2); color:var(--text-faint); }
+.crow--miss .crow-sub{ opacity:.7; }
+/* 短暂占用态（防同一屏重复拉流） */
+.crow--busy{ opacity:.5; cursor:default; }
+.crow--busy:hover{ transform:none; }
+.clu-row{
+  display:flex; align-items:center; gap:8px; flex-wrap:wrap;
+  margin-bottom:10px;
+}
+.clu-row--top{
+  padding-bottom:10px;
+  border-bottom:1px solid var(--border);
+}
+.clu-lbl{
+  font-size:12px; color:var(--text-faint); white-space:nowrap;
+}
+.clu-sel{
+  padding:4px 8px;
+  border:1px solid var(--border); border-radius:var(--r-2);
+  background:var(--surface); color:var(--text);
+  font-size:12px; outline:none;
+}
+.clu-sel:focus{ border-color:var(--accent); }
+.clu-inp{
+  padding:4px 8px; min-width:0;
+  border:1px solid var(--border); border-radius:var(--r-2);
+  background:var(--surface); color:var(--text);
+  font-family:var(--font-mono); font-size:12px;
+  outline:none;
+}
+.clu-inp:focus{ border-color:var(--accent); }
+.clu-inp--num{ width:64px; }
+.clu-chk{
+  display:flex; align-items:center; gap:4px;
+  font-size:12px; color:var(--text-dim); cursor:pointer;
+  white-space:nowrap;
+}
+.clu-state{
+  font-size:12px; font-family:var(--font-mono);
+  color:var(--text-faint);
+  padding:2px 8px;
+  border-radius:var(--r-pill);
+  border:1px solid var(--border);
+}
+.clu-state.ok{ color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
+.clu-state.bad{ color:var(--err); border-color:var(--err); background:var(--err-soft); }
+.clu-state.wait{ color:var(--accent); border-color:var(--accent); }
+
+.clu-cred{
+  padding:10px 12px;
+  margin-bottom:10px;
+  border:1px solid var(--border);
+  border-radius:var(--r-4);
+  background:var(--well);
+}
+.clu-cred .clu-row{ margin-bottom:6px; }
+.clu-note{
+  font-size:11px; line-height:1.6; color:var(--text-faint);
+}
+
+.clu-hint{
+  font-size:11px; line-height:1.7; color:var(--text-faint);
+  padding:8px 0 10px;
+  border-bottom:1px solid var(--border);
+  margin-bottom:10px;
+}
+.clu-hint b{ color:var(--accent); font-weight:600; }
+
+.clu-log{
+  flex:1 1 auto; min-height:120px;
+  overflow-y:auto;
+  font-family:var(--font-mono); font-size:12px; line-height:1.7;
+  color:var(--text-dim);
+}
+.clu-log > div{ white-space:pre-wrap; word-break:break-all; padding:1px 0; }
+.clu-empty{ color:var(--text-faint); padding:8px 0; }
+
+/* ============================================================================
+   2026-11-22（第 15 批）：状态汇总条
+   ----------------------------------------------------------------------------
+   目的：打开诊断页不用滚一遍就知道有没有问题（3 秒规则）。
+   每段可点击跳到对应卡片；异常项高亮。
+   参考 adb-gui 把"adb 版本/来源"放顶栏、dsh-system-hud 的"颜色只表达状态"。
+   ============================================================================ */
+.diag-sum{
+  flex:0 0 auto;
+  display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+  padding:8px 18px;
+  border-bottom:1px solid var(--border);
+  background:var(--well);
+  font-size:12px;
+}
+.diag-sum-item{
+  display:inline-flex; align-items:center; gap:5px;
+  padding:2px 8px;
+  border-radius:var(--r-pill);
+  border:1px solid transparent;
+  color:var(--text-dim);
+  cursor:pointer;
+  white-space:nowrap;
+  transition:background 120ms linear, border-color 120ms linear;
+}
+.diag-sum-item:hover{ background:var(--surface-hover); border-color:var(--border); }
+.diag-sum-item .sd{
+  width:6px; height:6px; border-radius:50%;
+  background:var(--text-faint);
+  flex:0 0 auto;
+}
+.diag-sum-item.ok{ color:var(--text-dim); }
+.diag-sum-item.ok .sd{ background:var(--accent); }
+.diag-sum-item.warn{ color:var(--accent); background:var(--accent-soft); }
+.diag-sum-item.warn .sd{ background:var(--accent); }
+.diag-sum-item.bad{ color:var(--err); background:var(--err-soft); }
+.diag-sum-item.bad .sd{ background:var(--err); }
+.diag-sum-item.wait{ color:var(--text-faint); }
+.diag-sum-sep{ width:1px; height:12px; background:var(--border); flex:0 0 auto; }
+
+/* 卡片内分组小标题（本机 13 项平铺太难扫，按语义分组） */
+.diag-group{
+  grid-column:1 / -1;          /* 横跨两列 */
+  padding:7px 14px 2px;
+  font-size:11px; font-weight:600;
+  color:var(--text-faint);
+  letter-spacing:.04em;
+  text-transform:uppercase;
+}
+.diag-group:first-child{ padding-top:5px; }
+
+/* 快照对比（diff） */
+.diag-diff{
+  padding:10px 14px;
+  font-size:12px;
+}
+.diag-diff-item{
+  display:flex; align-items:baseline; gap:8px;
+  padding:2px 0;
+  font-family:var(--font-mono); font-size:12px;
+}
+.diag-diff-k{ flex:0 0 96px; color:var(--text-faint); }
+.diag-diff-v{ color:var(--text-dim); }
+.diag-diff-arrow{ color:var(--text-faint); }
+.diag-diff-item.chg .diag-diff-v{ color:var(--accent); font-weight:600; }
+
+/* 2026-11-26（D1）：统一滚动条占位。此前全站只有 8 个容器设了 gutter，
+   其余 30+ 个没设，内容跨过阈值就横向挤 15px（切页/开面板时"缩一下"）。 */
+.mk-wrap, .set-body, .help-toc, .help-doc, .cm-body, .cm-list,
+.apk-mgr-list, .apk-out, .ns-out, .ui-wrap, .ui-resultbox,
+.heap-list, .tx-tabs {
+  scrollbar-gutter: stable;
+}
+
+/* 诊断页数据异步填充会让高度跳变；先占位，回来时不顶动下方卡片。
+   ★ 2026-11-29：占位高度 120px → 56px（约 2 行）。
+     实测每张卡里有两个 [id^="diag-rows-"] 子块，各 120px，
+     连接状态卡因此高达 291px，里面只有 1 行数据（"状态 | 已找到"）。
+     56px 足够容纳"标题级 2 行"的数据回来前占位，不会顶动下方卡片。
+     （卡片级 min-height 已在上一条降为 96px，这里再降子块。） */
+[id^="diag-rows-"]{ min-height: 0; }
+/* 2026-11-29：56px 占位只给**空**子块（数据回来前防高度跳变）。
+   之前是无条件 56px —— 于是「状态/已找到」这种只有 1 行的子块也被撑到 56px，
+   连接状态卡里就多出一条空白（截图里 header 和"连通性"之间那块）。
+   一旦有内容就交还给内容高度。 */
+.diag-card:not(.folded) [id^="diag-rows-"]:empty{ min-height: 56px; }
+.diag-scroll{
+  flex:1 1 auto; min-height:0;
+  overflow-y:auto; overflow-x:hidden;
+  scrollbar-gutter:stable;
+  padding:14px 18px 24px;
+  display:block;
+  /* ★★★ 2026-11-30（第 23 批，真凶记录，别再加回来）★★★
+     这里曾经有一条 @media(max-width:1180px){ .diag-scroll{column-count:1} }
+     的残留（早期"瀑布流"实验遗留）。多列容器（multicol）一旦有**确定高度**
+     （.diag-scroll 是 flex:1，高度就是视口剩余高度），内容装不下时浏览器
+     不是往下溢出，而是**向右继续生成溢出列**：
+       实测 1076 宽窗口 → .diag-cols 被切成 3 列，宽度 3121px；
+       外层 overflow-x:hidden 一裁 → 第 2、3 列完全看不见。
+     表现就是用户报的两个现象：
+       · 窄窗口：只剩第一行两卡，下面全空、"卡片消失"；
+       · 窗口一放大（断点以上）：全部卡片又出现了。
+     同一条 @media 里那句 .diag-scroll{grid-template-columns:1fr} 是更早
+     "把 .diag-scroll 当栅格用"的残留，同样无意义（它是 block）。
+     ⇒ 结论：.diag-scroll 只负责滚动，禁止任何 column-* / grid-* 布局属性。
+     门禁：377/_test_diag_layout.py 会在 1080/1200/1400 三档宽度断言
+     scrollWidth <= clientWidth + 1 且 6 个块全部可见。 */
+  column-count:auto; columns:auto;
+}
+/* ★ 2026-11-30（第 23 批）：布局定稿 =「第一行等高 + 下面两列各自成栈」。
+   ① 单一两列栅格的问题：每行高度由该行**最高**的卡决定。「本机信息」收起
+      （40px）与「车机信息」（250px+）同行时，本机卡下方留一大片空白
+      （用户截图红箭头）；栅格做不出瀑布流。
+   ② 所以下面四张卡拆成左右两个"栈"（flex column）：卡与卡之间永远只有
+      gap 的 12px，纵向不留空洞；左右两栈互不牵连（不会出现"分栏点搬家"）。
+   ③ 第一行（结论条 + 连接状态）用户明确要求**等高**，单独用一个 grid 行
+      + align-items:stretch。
+   ④ 折叠卡只留标题栏高度（.diag-card.folded 已有 min-height:40px），
+      在栈里 flex:0 0 auto，不会被拉伸成空白壳。 */
+.diag-cols{ display:flex; flex-direction:column; gap:12px; min-width:0; }
+.diag-cols > *{ margin:0; }
+/* 名字必须避开 .diag-row —— 那是"卡片里的一行数据"（display:flex），
+   同名会让这里的第一行容器被后面的规则改成 flex（第 23 批踩过）。 */
+.diag-top{
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px; align-items:stretch;
+}
+/* 第一行两块的等高必须在"撑满"的语义下才算兑现：
+   .diag-card 全站默认 align-self:start，这里要显式放开 */
+.diag-top > .diag-verdict,
+.diag-top > .diag-card{ align-self:stretch; }
+.diag-flow{
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px; align-items:start;
+}
+.diag-stack{ display:flex; flex-direction:column; gap:12px; min-width:0; }
+/* flex 子项默认 align-items:stretch，但 .diag-card 自己有 align-self:start
+   （全站默认：高度只由内容决定）。在栈里 start 会让卡**宽度**退化成 fit-content
+   （实测 509 的列里卡只有 342 宽），所以这里显式放开拉伸：宽度撑满列、高度仍由内容定。 */
+.diag-stack > .diag-card{ flex:0 0 auto; align-self:stretch; }
+/* 窄窗口才降单列（只有一个明确断点，远离常见窗口宽度） */
+@media (max-width:900px){
+  .diag-top, .diag-flow{ grid-template-columns:1fr; }
+}
+
+/* 卡片：宽屏两列。整行卡片用 .diag-card--wide */
+/* 2026-11-26（D1）：卡片先占住高度，数据回来不改变整体高度 */
+/* 2026-11-27：体检结论条 */
+.diag-verdict{
+  display:flex; align-items:center; gap:12px;
+  padding:14px 18px; margin:0;
+  /* 2026-11-29：布局从 Grid 换成两列瀑布流后 grid-column 已无意义；
+     结论条作为第一块，和多列里的其它块一样按列排。 */
+  border:1px solid var(--border); border-radius: var(--r-5);
+  background: var(--surface-2);
+}
+.diag-verdict-dot{ width:11px; height:11px; border-radius:50%; background: var(--text-faint); flex:0 0 auto; }
+.diag-verdict-dot.ok{ background: var(--ok); }
+.diag-verdict-dot.warn{ background: var(--lv-w); }
+.diag-verdict-dot.bad{ background: var(--err); }
+.diag-verdict-main{ flex:1; min-width:0; }
+.diag-verdict-title{ font-size:14px; font-weight:700; color: var(--text); }
+.diag-verdict-sub{ font-size:13px; color: var(--text-dim); margin-top:3px; }
+/* ★ 2026-11-29（#5）：原来固定 216px。
+   实测：5 张卡里 4 张只有 0~1 行数据，每张却占 216px —— 连接状态卡 1 行数据 + 约 150px 纯空白；
+   整页 scrollHeight 1410px 而视口只有 546px，要滚 2.6 屏才看完。
+   初衷是"数据回来不改变整体高度"（防跳动），所以不能归零；改为 96px（约 3 行）：
+   数据 1~3 行时不跳，数据多了按内容自然长高。 */
+/* 2026-11-30（用户反馈 #3）：
+   原来每张卡强制 96px 起。连接状态卡展开后只有"状态 / 已找到"一行，
+   却被撑到 96px 以上，中间空一大片。
+   改成 0：高度完全由内容决定；"数据回来会跳"由下面 :empty 的 56px 占位兜。 */
+.diag-card:not(.folded){ min-height: 0; }
+/* 连接状态卡只有 1~2 行，不需要任何占位（它的数据是同步回来的，不会跳） */
+#diag-card-adb, #diag-card-adb:not(.folded){ min-height: 0; }
+#diag-card-adb [id^="diag-rows-"]:empty{ min-height: 0; }
+/* 2026-11-30：折叠态给一个下限（标题栏高度），保证任何时候都看得见一张卡的"存在"。
+   0 的时候一旦标题栏被挤掉，卡就彻底消失了（用户反馈"卡片被隐藏"）。 */
+.diag-card.folded{ min-height: 40px !important; }
+.diag-card{
+  /* 第 19 批：宽度交给 Grid 分配（原来 calc(50% - 6px) + 断点是跳变根源） */
+  min-width:0;
+  box-sizing:border-box;
+  /* 第 22 批：高度只由内容决定，禁止被 grid 拉伸/压缩 */
+  height:auto; align-self:start;
+  border:1px solid var(--border); border-radius:var(--r-5);
+  background:var(--surface);
+  overflow:hidden;
+}
+/* 第 19 批：有了 Grid 的 auto-fit，"跨整行"用 grid-column 表达，不再靠 width:100% */
+.diag-card--wide{ grid-column:1 / -1; }
+
+.diag-card-head{
+  display:flex; align-items:center; gap:8px;
+  padding:9px 14px;
+  border-bottom:1px solid var(--border);
+  background:var(--well);
+  cursor:pointer;
+  user-select:none; -webkit-user-select:none;
+}
+.diag-card-head:hover{ background:var(--surface-hover); }
+/* 折叠后标题栏不该有下边框（内容已经没了） */
+.diag-card.folded .diag-card-head{ border-bottom:0; }
+.diag-card.folded .diag-rows{ display:none; }
+
+/* 折叠箭头 */
+.diag-caret{
+  flex:0 0 auto;
+  width:12px; height:12px;
+  color:var(--text-faint);
+  transition:transform 140ms linear;
+}
+.diag-card.folded .diag-caret{ transform:rotate(-90deg); }
+
+.diag-dot{
+  width:7px; height:7px; border-radius:50%;
+  background:var(--text-faint);
+  flex:0 0 auto;
+}
+/* 2026-11-30（用户反馈 #1）：卡片标题前的状态点按语义着色（正常=--ok，告警=--lv-w） */
+.diag-dot.ok{ background:var(--ok); }
+.diag-dot.bad{ background:var(--err); }
+.diag-dot.warn{ background:var(--lv-w); }
+.diag-card-title{ font-size:14px; font-weight:700; color:var(--text); }
+/* ★ 2026-11-29（#6）：全站字号实测 12px×137 / 13px×86 / 11px×57，
+   三档只差 1px，肉眼分不出层级 —— 实际层级全靠颜色和字重撑着。
+   完整令牌化风险太大（302 处），这里先把"卡片标题"类统一到 14px，
+   形成 11（辅助）/ 12–13（正文）/ 14（小标题）/ 15+（区块标题）四段阶梯。 */
+.diag-card-note{ font-size:11px; color:var(--text-faint); }
+.diag-copy-card{
+  border:0; background:transparent;
+  color:var(--text-faint);
+  font-size:11px; cursor:pointer;
+  padding:2px 6px; border-radius:var(--r-2);
+  font-family:var(--font-ui);
+}
+.diag-copy-card:hover{ background:var(--surface-hover); color:var(--accent); }
+
+/* 行容器：宽屏两列（本机 13 行压成 7 行高） */
+.diag-rows{ padding:4px 0; }
+.diag-rows--cols{
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0,1fr));
+  column-gap:10px;
+  /* ★ 2026-11-29：Grid 默认 align-items:stretch —— 左右两个子块会被拉成等高。
+     连接状态卡左边只有 1 行（"状态 | 已找到"），右边空态有 3 行，
+     结果左块被撑到右块高度，中间出现 ~90px 空白（截图可见）。
+     改成 start：各块按自己的内容高度排列。 */
+  align-items:start;
+}
+@media (max-width: 1180px){
+  .diag-rows--cols{ grid-template-columns:1fr; }
+  /* 2026-11-30：这里原来还有一条 .diag-scroll{column-count:1} —— 就是它把诊断页
+     变成多列容器、把卡片切成 3 列丢到屏幕外（详见 .diag-scroll 上方注释）。
+     已删除，禁止加回。 */
+}
+.diag-empty{
+  padding:14px 16px; font-size:12px; color:var(--text-faint);
+}
+
+/* 一行：标签 / 值 / 复制按钮 */
+.diag-row{
+  display:flex; align-items:flex-start; gap:8px;
+  padding:4px 14px;
+  font-size:13px;
+  line-height:1.7;
+  min-width:0;
+}
+.diag-row:hover{ background:var(--surface-hover); }
+.diag-k{
+  /* ★ 2026-11-29（用户要求）：标签一律单行，宽度给到 104px。
+     "Android 版本" 这类 10 字符标签原来在 66px 里被硬折成两行；
+     卡片现在是半宽（~500px），104 + 值仍余 ~340px，够用。 */
+  flex:0 0 104px;
+  color:var(--text-faint);
+  font-size:12px;
+  white-space:nowrap;
+}
+.diag-row--wide .diag-k{ flex:0 0 128px; }
+
+/* 2026-11-29：卡内不再分两小列（卡片本身已是半宽），
+   原来为"卡内两列"写的 66px / 11.5px 覆盖已无对象，删除。
+   .diag-rows--cols 类本身保留 —— 空态跨列的选择器仍引用它。 */
+.diag-v{
+  flex:1 1 auto; min-width:0;
+  color:var(--text);
+  font-family:var(--font-mono);
+  font-size:12px;
+  word-break:break-all;
+}
+.diag-v.warn{ color:var(--accent); }
+.diag-v.bad{ color:var(--err); }
+.diag-v.ok{ color:var(--accent); }
+
+/* 2026-11-22（需求）：复制按钮常驻可见。
+   上一版是 opacity:0 + hover 才出现 —— 用户明确说要改。 */
+/* ★ 2026-11-23（第 22 批）：复制按钮**宽度写死**。
+   真机截图里它被压成一字宽 → "复""制"两字竖排堆叠、还溢出卡片右边。
+   原因应该是 flex 收缩在某些环境下没被 flex:0 0 auto 拦住。
+   这里三重保险：flex-basis 定死 / min-width 定死 / width 定死，
+   再加 writing-mode 明确横向，任何覆盖都压不住。 */
+.diag-row .diag-cp{
+  flex:0 0 36px;
+  width:36px;
+  min-width:36px;
+  max-width:36px;
+  height:20px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  white-space:nowrap;
+  overflow:hidden;
+  writing-mode:horizontal-tb;
+  border:1px solid transparent; background:transparent;
+  color:var(--text-faint);
+  font-size:11px; cursor:pointer;
+  padding:0;
+  border-radius:var(--r-1);
+  opacity:.55;
+  transition:opacity 120ms linear, background 120ms linear, color 120ms linear;
+  font-family:var(--font-ui);
+  line-height:1;
+}
+.diag-row:hover .diag-cp{ opacity:1; }
+.diag-row .diag-cp:hover{
+  background:var(--accent-soft); color:var(--accent);
+  border-color:var(--accent);
+}
+
+/* 进度条（存储占用 / CPU / 内存） */
+.diag-meter{
+  flex:1 1 auto; min-width:0;
+  display:flex; align-items:center; gap:8px;
+}
+.diag-meter-track{
+  flex:1 1 auto; min-width:40px;
+  height:5px; border-radius:var(--r-pill);
+  background:var(--border);
+  overflow:hidden;
+}
+.diag-meter-fill{
+  height:100%; border-radius:var(--r-pill);
+  background:var(--accent);
+  transition:width 220ms linear, background 220ms linear;
+}
+.diag-meter-fill.warn{ background:var(--accent); }
+.diag-meter-fill.bad{ background:var(--err); }
+.diag-meter-txt{
+  flex:0 0 auto;
+  font-family:var(--font-mono); font-size:11px;
+  color:var(--text-dim);
+  white-space:nowrap;
+}
+
+/* 快照历史条目 */
+.diag-hist-item{
+  display:flex; align-items:center; gap:10px;
+  padding:7px 14px;
+  font-size:12px;
+  border-bottom:1px solid var(--border);
+}
+.diag-hist-item:last-child{ border-bottom:0; }
+.diag-hist-t{ color:var(--text-dim); font-family:var(--font-mono); flex:0 0 auto; font-size:11px; }
+.diag-hist-s{
+  color:var(--text-faint); flex:1 1 auto; min-width:0;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+
+/* 定时任务控制区（语音助手页） */
+/* ============================================================================
+   2026-11-22（第 2 版）：定时任务框
+   ----------------------------------------------------------------------------
+   ★ 上一版两个问题（用户截图指出）：
+     1) 各占一整行，太高 → 改成一行两列
+     2) 左右各撑出 15px 被裁（"间隔"显示成"隔"、"未启动"被切一半）
+        → 根因是这两个框放在了 vr-panel 外面，少了它的左右 padding。
+        现在套一层 .tt-row2 网格，网格自己带左右 padding，和 vr-panel 对齐。
+   ============================================================================ */
+.tt-row2{
+  display:grid;
+  /* 2026-11-23：不要写死 2 列 + 媒体查询断点。
+     125% 缩放的 1080p 屏，WebView 的 CSS 视口只有 ~880px，
+     会命中 max-width:980 那条把两列压成一列 —— 用户看到的就是"上下堆叠"。
+     改成 auto-fit：空间够就并排，真不够才换行，与 DPI/缩放无关。 */
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap:10px;
+  /* ★ 2026-11-22（第 15 批）：和 .vr-panel 的 margin 对齐。
+     上一版这里写的是 padding:0，注释却说"对齐"—— 自相矛盾，
+     结果定时框比上方语音区左右各宽 20px，被父容器裁掉
+     （截图里"间隔"显示成"隔"、"未启动"被切一半）。
+     .vr-panel 是 margin:0 20px 12px，所以这里也必须是 margin 左右 20px。 */
+  margin:6px 20px 0;
+}
+/* 2026-11-23：断点删除 —— auto-fit 已按容器实际宽度决定列数，
+   再用 max-width 去压列数只会让高 DPI 屏误判成一列。 */
+
+.tt-box{
+  min-width:0;                    /* 关键：否则 grid 子项会被内容撑破 */
+  border:1px solid var(--border); border-radius:var(--r-4);
+  background:var(--well);
+  padding:9px 11px;
+  display:flex; flex-direction:column; gap:7px;
+  overflow:hidden;
+}
+.tt-head{
+  display:flex; align-items:center; gap:8px;
+  font-size:12px; font-weight:700; color:var(--text);
+  white-space:nowrap;
+}
+.tt-row{
+  display:flex; align-items:center; gap:6px; flex-wrap:wrap;
+}
+.tt-lbl{ font-size:12px; color:var(--text-faint); white-space:nowrap; }
+.tt-inp{
+  width:58px;
+  padding:3px 7px;
+  border:1px solid var(--border); border-radius:var(--r-2);
+  background:var(--surface); color:var(--text);
+  font-family:var(--font-mono); font-size:12px;
+  outline:none;
+}
+.tt-inp:focus{ border-color:var(--accent); }
+.tt-state{
+  font-size:11px; color:var(--text-faint);
+  font-family:var(--font-mono);
+  margin-left:auto;
+}
+.tt-state.run{ color:var(--accent); }
+.tt-state.pause{ color:var(--accent); }
+.tt-out{
+  max-height:96px; overflow-y:auto; overflow-x:hidden;
+  font-family:var(--font-mono); font-size:11px; line-height:1.6;
+  color:var(--text-dim);
+  border-top:1px solid var(--border);
+  padding-top:5px;
+}
+.tt-out div{ white-space:pre-wrap; word-break:break-all; }
+
+.diag-row .diag-cp:hover{ background:var(--accent-soft); color:var(--accent); }
+
+/* 快照历史条目 */
+.diag-hist-item{
+  display:flex; align-items:center; gap:10px;
+  padding:7px 14px;
+  font-size:12px;
+  border-bottom:1px solid var(--border);
+}
+.diag-hist-item:last-child{ border-bottom:0; }
+.diag-hist-t{ color:var(--text-dim); font-family:var(--font-mono); flex:0 0 auto; }
+.diag-hist-s{ color:var(--text-faint); flex:1 1 auto; min-width:0;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* 崩溃详情弹层（需求 B-1） */
+.mk-crash-mask{
+  position:fixed; inset:0; z-index:96;
+  display:flex; align-items:center; justify-content:center;
+  background:var(--scrim);
+  -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px);
+}
+.mk-crash-box{
+  width:min(820px, calc(100vw - 80px));
+  max-height:calc(100vh - 120px);
+  display:flex; flex-direction:column;
+  border:1px solid var(--edge); border-radius:var(--r-5);
+  background:var(--chrome-solid);
+  box-shadow:var(--shadow-modal);
+  overflow:hidden;
+}
+.mk-crash-head{
+  flex:0 0 auto;
+  display:flex; align-items:center; gap:8px;
+  padding:10px 14px;
+  border-bottom:1px solid var(--border);
+  font-size:13px; font-weight:600; color:var(--text);
+}
+.mk-crash-body{
+  flex:1 1 auto; min-height:0; overflow:auto;
+  margin:0; padding:12px 14px;
+  font-family:var(--font-mono); font-size:12px; line-height:1.7;
+  color:var(--text-dim);
+  white-space:pre-wrap; word-break:break-all;
+}
+
+/* 可点击的崩溃条目 */
+.mk-out .mk-crash-item{
+  cursor:pointer;
+  border-radius:var(--r-2);
+}
+.mk-out .mk-crash-item:hover{
+  background:var(--surface-hover);
+}
+
+/* 尊重减少动效偏好 */
+@media (prefers-reduced-motion: reduce){
+  /* 详情弹窗已删除（.qz-panel 不存在了）。
+     改成页签胶囊：它在恢复后带 380ms 弹簧位移，减少动效偏好下应即刻到位。 */
+  .tab-glider{
+    transition-duration:1ms !important;
+    animation-duration:1ms !important;
+  }
+}
 /* === V13 LAYER END === */

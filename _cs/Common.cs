@@ -34,6 +34,34 @@ namespace AdbLogExport
             Console.WriteLine();
         }
 
+        // ==================== JSON ====================
+        // 极简 JSON 字符串转义。2026-12-02（P2-16）：原来 GuiWeb.cs 与 Top5.cs 各有一份，
+        // 控制字符一个写成 \uXXXX、一个写成空格；统一到这里，两边都转调。
+        internal static string JsonStr(string s)
+        {
+            if (s == null) return "\"\"";
+            StringBuilder sb = new StringBuilder(s.Length + 2);
+            sb.Append('"');
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                switch (c)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (c < (char)0x20) sb.Append("\\u").Append(((int)c).ToString("x4"));
+                        else sb.Append(c);
+                        break;
+                }
+            }
+            sb.Append('"');
+            return sb.ToString();
+        }
+
         // 控制台宽度：取不到返回默认值
         internal static int ConsoleWidth(int def)
         {
@@ -91,52 +119,41 @@ namespace AdbLogExport
         }
 
         // ==================== 进程调用（adb）====================
-        // Windows 命令行参数转义：把单个参数包进引号，内部引号翻倍
+        // Windows 命令行参数转义（CommandLineToArgvW 规则）：
+        //   含空格/制表符/引号 → 整体包引号；引号写成 \"；引号前的反斜杠翻倍；
+        //   若整体被包进引号，结尾的反斜杠也要翻倍（否则 "D:\导出\" 会把收尾引号吃掉）。
+        // 2026-12-02（代码规范审查 P1-P2-13）：原来只做 Replace("\"", "\\\"")，
+        // 路径以反斜杠结尾时参数错位 —— 导出目录这类值刚好常见。
         internal static string QuoteArg(string a)
         {
+            if (a == null) a = "";
             if (a.Length == 0) return "\"\"";
             if (a.IndexOfAny(new char[] { ' ', '\t', '"' }) < 0) return a;
-            return "\"" + a.Replace("\"", "\\\"") + "\"";
-        }
 
-        // 通用外部命令执行：返回 exit code，输出写入 stdout / stderr。
-        internal static int Run(string exe, List<string> argv, out string stdout, out string stderr)
-        {
-            ProcessStartInfo psi = new ProcessStartInfo();
-            psi.FileName = exe;
-            psi.UseShellExecute = false;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            psi.CreateNoWindow = true;
-            psi.StandardOutputEncoding = new UTF8Encoding(false);
-            psi.StandardErrorEncoding = new UTF8Encoding(false);
-
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < argv.Count; i++)
+            StringBuilder b = new StringBuilder(a.Length + 4);
+            b.Append('"');
+            int bs = 0;
+            for (int i = 0; i < a.Length; i++)
             {
-                if (i > 0) sb.Append(' ');
-                sb.Append(QuoteArg(argv[i]));
-            }
-            psi.Arguments = sb.ToString();
-
-            using (Process p = new Process())
-            {
-                p.StartInfo = psi;
-                try { p.Start(); }
-                catch (Exception ex)
+                char c = a[i];
+                if (c == '\\') { bs++; continue; }
+                if (c == '"')
                 {
-                    stdout = "";
-                    stderr = ex.Message;
-                    return 9009;
+                    b.Append('\\', bs * 2 + 1);
+                    b.Append('"');
                 }
-                string o = p.StandardOutput.ReadToEnd();
-                string e = p.StandardError.ReadToEnd();
-                p.WaitForExit();
-                stdout = o;
-                stderr = e;
-                return p.ExitCode;
+                else
+                {
+                    b.Append('\\', bs);
+                    b.Append(c);
+                }
+                bs = 0;
             }
+            b.Append('\\', bs * 2);
+            b.Append('"');
+            return b.ToString();
         }
+
 
         // 去掉字符串最外层一对引号（"C:\my dir" => C:\my dir）
         internal static string Unquote(string s)

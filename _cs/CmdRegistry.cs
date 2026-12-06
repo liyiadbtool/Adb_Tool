@@ -433,28 +433,37 @@ namespace AdbLogExport
             var map = ExportPaths();
             if (string.IsNullOrEmpty(path)) map.Remove(cmdId ?? "");
             else map[cmdId] = path;
+            /* 2026-12-02（代码规范审查 P1）：原来写文件失败被 catch { } 吞掉、照样
+               return true —— 界面提示"已设置"，重启后却丢了。现在失败要报出来并返回 false。
+               顺带改成 tmp + 覆盖写，避免 WriteAllText 中途失败留下半个 JSON。 */
+            string file = ExportPathsFile();
+            string tmp = file + ".tmp";
             try
             {
-                var sb = new StringBuilder("{");
-                bool first = true;
-                foreach (var kv in map)
-                {
-                    if (!first) sb.Append(",");
-                    first = false;
-                    sb.Append("\"").Append(kv.Key.Replace("\\", "\\\\").Replace("\"", "\\\""))
-                      .Append("\":\"").Append(kv.Value.Replace("\\", "\\\\").Replace("\"", "\\\""))
-                      .Append("\"");
-                }
-                sb.Append("}");
-                File.WriteAllText(ExportPathsFile(), sb.ToString(), Encoding.UTF8);
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                File.WriteAllText(tmp, ExportPathsJson(map), Encoding.UTF8);
+                if (File.Exists(file)) File.Delete(file);
+                File.Move(tmp, file);
+                return true;
             }
-            catch { }
-            return true;
+            catch (Exception ex)
+            {
+                Warn("导出路径没保存成功（重启后会丢失）：" + ex.Message);
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                return false;
+            }
         }
+
         /// <summary>给前端用的全量快照（JSON）。</summary>
         internal static string ExportPathsJson()
         {
-            var map = ExportPaths();
+            return ExportPathsJson(ExportPaths());
+        }
+
+        // 2026-12-02（代码规范审查 P1）：JSON 构造只留这一份，SetExportPath 与
+        // ExportPathsJson 复用，避免两处手写转义规则漂移。
+        private static string ExportPathsJson(Dictionary<string, string> map)
+        {
             var sb = new StringBuilder("{");
             bool first = true;
             foreach (var kv in map)
@@ -467,6 +476,7 @@ namespace AdbLogExport
             sb.Append("}");
             return sb.ToString();
         }
+
 
         internal static string GetExportPath(string cmdId)
         {

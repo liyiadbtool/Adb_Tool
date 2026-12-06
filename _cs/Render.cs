@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 //  Render.cs — 视觉层：配色体系、状态栏、动作回显、进度条、提示、帮助、自检
 //  与 Program.cs 通过 partial class App 合并编译
 //
@@ -81,6 +81,18 @@ namespace AdbLogExport
         {
             Action<int> h = GUI_SLOT_HOOK;
             if (h != null) h(slot);
+        }
+
+        // 2026-12-06（F2）：来源通道标记旁路，与 GUI_SLOT_HOOK 平行。
+        // adb 的 OutputDataReceived 回调跑在 ThreadPool 线程上，[ThreadStatic] 的 CUR_SRC
+        // 在那里恒为 0；AdbCallStream 在 worker 线程上捕获真实 src 后，通过它告诉 GuiSink
+        // 「接下来这一行属于哪个通道」。CLI 里钩子为 null，零开销。
+        internal static Action<int> GUI_SRC_HOOK = null;
+
+        internal static void MarkSrc(int src)
+        {
+            Action<int> h = GUI_SRC_HOOK;
+            if (h != null) h(src);
         }
 
         internal static void UseDim() { Use(COL_DIM); }
@@ -656,7 +668,8 @@ namespace AdbLogExport
             Console.WriteLine("== 自检：发送命令构造 ==");
             string am = BuildAmCmd("%E4%BD%A0");
             STCheck("am 命令以子命令开头", am.IndexOf("am " + AM_CMD) == 0);
-            STCheck("am 命令含 -a", am.Contains("-a " + ACTION));
+            // 2026-12-02：-a 后面的 action 现在走设备侧单引号转义（R9），断言随之放宽
+            STCheck("am 命令含 -a", am.Contains(" -a ") && am.Contains(ACTION));
             STCheck("am 命令 URL 单引号包裹", am.Contains("-d '" + URI_PREFIX + "%E4%BD%A0'"));
 
             Console.WriteLine("== 自检：ls 类型后缀解析 ==");

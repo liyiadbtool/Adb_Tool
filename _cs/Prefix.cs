@@ -1,4 +1,4 @@
-﻿// ============================================================================
+// ============================================================================
 //  Prefix.cs — 命名空间与词法路由（v7）
 //
 //  设计原则（这一版的核心）：
@@ -330,7 +330,21 @@ namespace AdbLogExport
             if (n == "logall") { DoLogAll(arg); return; }
             if (n == "sysdlog" || n == "sysdumplog") { DoSysDlog(arg); return; }
             if (n == "tcpdump") { DoTcpdump(arg); return; }
-            if (n == "pki" || n == "pkienv") { DoPkiEnv(arg); return; }
+            if (n == "pki" || n == "pkienv")
+            {
+                /* 2026-12-02（代码规范审查 P1）：:pki 的 del/pre/prod 子命令原来
+                   落在下面 DoPkiCmd 那一行，但那一行被本行 return 挡住、永远走不到。
+                   这里按子命令分流：环境切换走 DoPkiEnv，证书动作走 DoPkiCmd。 */
+                string pk = (arg ?? "").Trim().ToLowerInvariant();
+                if (pk == "del" || pk == "delete" || pk == "rm" || pk == "删"
+                    || pk == "pre" || pk == "prod" || pk == "get" || pk == "q" || pk == "status")
+                {
+                    DoPkiCmd(arg);
+                    return;
+                }
+                DoPkiEnv(arg);
+                return;
+            }
             if (n == "pkipull" || n == "pkilog") { DoPkiLog(); return; }
             if (n == "pkicert" || n == "pkicerts") { DoPkiCert(arg); return; }
             if (n == "selinux" || n == "se" || n == "selinuxset") { DoSelinuxCmd(arg); return; }
@@ -385,8 +399,10 @@ namespace AdbLogExport
             // 2026-11-22（第 17 批）：动态列屏幕（scrcpy --list-displays）
             if (n == "displays" || n == "screens" || n == "列屏") { DoListDisplays(); return; }
 
-            // :pki [del|pre|prod]   PKI 证书：删除 / 切预发布 / 切正式（root + 多步）
-            if (n == "pki" || n == "pkicert") { DoPkiCmd(arg); return; }
+            // 2026-12-02（代码规范审查 P1）：原来的
+            //   if (n == "pki" || n == "pkicert") { DoPkiCmd(arg); return; }
+            // 永远不可达（:pki 在上面的 pkienv 分支已 return，:pkicert 已被 DoPkiCert 接走），
+            // 删掉；:pki del|pre|prod 现在由上面的分支进 DoPkiCmd。
 
             // :castrec <屏号> [秒]  投屏并录制（scrcpy --record，默认 60 秒）
             if (n == "castrec" || n == "castrecord") { DoCastRec(arg); return; }

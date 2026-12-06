@@ -1,13 +1,18 @@
 {
  "project": "adb_Tool / 网联服务_Adb_Tool",
  "note": "源码与文档清单（不含 exe/dll/zip/图片等产物）。改了源码请重新运行本脚本。",
- "count": 130,
- "totalBytes": 3382558,
+ "count": 195,
+ "totalBytes": 5009433,
  "files": [
   {
    "path": "377/_a14_probe.js",
    "size": 10817,
    "sha256": "02c41ddab23dd9546ed0678f0157a2c80d6b1ec9c84eb52fcb8fa5e4259c2515"
+  },
+  {
+   "path": "377/_audit_pages.py",
+   "size": 6240,
+   "sha256": "11e7d2792b2284c9ffac14a730e7fcd02916d04abcd3f8ff7874cff7a59385ee"
   },
   {
    "path": "377/_bench_render.py",
@@ -21,8 +26,8 @@
   },
   {
    "path": "377/_check_ui.js",
-   "size": 31179,
-   "sha256": "48d9e7e4d1775e44bf48c5391e7b538218852e3ecddb2a3a0cd7e988961eee5b"
+   "size": 33893,
+   "sha256": "2fa6559ddc8ca3d6edc13b7ea425f1182c697ba134456edcfa2a917ef9fe7efc"
   },
   {
    "path": "377/_cmds_shot.txt",
@@ -60,6 +65,21 @@
    "sha256": "62b1984bf7799414cd075292075be87245686e238e16ce43048e694b4002233e"
   },
   {
+   "path": "377/_probe_fb_check.py",
+   "size": 2839,
+   "sha256": "b7a6ddbf13fff31edda1a4899bb56a0c8ab04ec78edb769408dd4e75e9be526e"
+  },
+  {
+   "path": "377/_probe_fb_check2.py",
+   "size": 2818,
+   "sha256": "c0a7f9806efbe05b1882a9588600392e392d04cdb4dc01008ff5dc176814388d"
+  },
+  {
+   "path": "377/_repro_diag.py",
+   "size": 14256,
+   "sha256": "0645f26d6b3d18c7c5ea4d0a9f0219b34e99c272decf883f06b745932ee8641a"
+  },
+  {
    "path": "377/_shot_align.py",
    "size": 5385,
    "sha256": "8c8be1dcc12206475e7519d82b9dd41b50932c4bb4eb41e47b3ffc0d83cb6555"
@@ -85,9 +105,19 @@
    "sha256": "3393c6ca282b68d8a92bb8ea25742737b2b28d7372cb899b7a1162c9b92fc438"
   },
   {
+   "path": "377/_shot_real_diag.py",
+   "size": 5925,
+   "sha256": "0d36e4737265c5376becd2e464c6cfd6b4b8eb680bfa38db531058512f293aa2"
+  },
+  {
    "path": "377/_shot_real_gui.py",
    "size": 4440,
    "sha256": "441cdadb9b2e008015109d2bcaf49ffa51a56356fe2a3d11d02ed73c1f4852b8"
+  },
+  {
+   "path": "377/_shot_ui.py",
+   "size": 3738,
+   "sha256": "3ebdd34c8fe338fe6a250b28fd76cef5601137f99c056b4110880466cf64ba11"
   },
   {
    "path": "377/_shot_vr.py",
@@ -105,6 +135,21 @@
    "sha256": "020ea17832706bc690b8578624ad1f50aaff466ed2ef29a57409b6692d890790"
   },
   {
+   "path": "377/_t_navwidth.py",
+   "size": 3171,
+   "sha256": "135a9a6986d2ad55cd357c83ede556eac3446cf8311b98494d53cdfadbaa1c89"
+  },
+  {
+   "path": "377/_t_scrollbar.py",
+   "size": 2907,
+   "sha256": "51b79fe69e2ee2aeb46e30d679719dab5a4ad948471ef05d78a5199f03107bfd"
+  },
+  {
+   "path": "377/_test_a32_motion.py",
+   "size": 12738,
+   "sha256": "2be70eea7e57257c808c6d8418bedb5f6d8a0825e113a01fc33601a2b1db1e42"
+  },
+  {
    "path": "377/_test_accent_blue.py",
    "size": 5643,
    "sha256": "8626bcf69ed6bb7975588d7e9e13b1ec22e49aa8958f65e2fef6d0cff0a27581"
@@ -116,18 +161,53 @@
   },
   {
    "path": "377/_test_apk_ui.py",
-   "size": 19701,
-   "sha256": "5d3acc63db90bc5b6197edb060b1f471c9447f744f9b2189c266c1f80533e958"
+   "size": 19856,
+   "sha256": "bb4da61003c1fea1305a4f9dece825795cfbada496382429de471b43add87bf9"
+  },
+  {
+   "path": "377/_test_autotask.py",
+   "size": 11342,
+   "sha256": "ea918812a154dfa97a59d44a05e6b9351595cadf1b11dfc03e60dfdfe3031103"
+  },
+  {
+   "path": "377/_test_autotask_e2e.py",
+   "size": 6766,
+   "sha256": "f9d39fa293bebf88cd7a89d5bae82a7acb81d442412377944c1a6393f4ad8577"
+  },
+  {
+   "path": "377/_test_b15.py",
+   "size": 15722,
+   "sha256": "a69d2fecacb85d1a26b2cfe4870020c3921c0fed87ea4e3507a0d0361d5444a8"
+  },
+  {
+   "path": "377/_test_b17.py",
+   "size": 10942,
+   "sha256": "60340376cd29fe1bd61d5aecc55defd2abe133fa668d0701643456fc0ce8dd4d"
+  },
+  {
+   "path": "377/_test_b18.py",
+   "size": 15431,
+   "sha256": "5c122539de4a7d15a3c7b05426c228c86e8e0a3019c4288ae130521eef28d321"
+  },
+  {
+   "path": "377/_test_b19.py",
+   "size": 13851,
+   "sha256": "f7eb7fcf08e3dcb9b5bb35c24aaf738366a94603be52d936f98a6bd55a54b582"
+  },
+  {
+   "path": "377/_test_b20.py",
+   "size": 17340,
+   "sha256": "68ad99dcc07170a15ac1bcf9efbad1dbd3163ec878f71b78fde6e110cd054c6e"
   },
   {
    "path": "377/_test_batch_ui.py",
-   "size": 5687,
-   "sha256": "6925e23ae8dfa8c35cd4b910f22eb2f436dd5f01e3f54485149f07e2544b5a96"
+   "size": 5842,
+   "sha256": "3a310256e6f8c81380f26a2f39dad7374d05ddb547092fe7e714d1199c2f1c33"
   },
   {
    "path": "377/_test_busy_lock.py",
-   "size": 7223,
-   "sha256": "b6aa1b90d4eed792db0da5c3512b958b95e313b0aa0bbc953c165a680f3c5548"
+   "size": 7785,
+   "sha256": "9bb4c300b04fe97cdf689613e74affa474732a39bfc37cb122a0b17f2a80fd6f"
   },
   {
    "path": "377/_test_cast_ui.py",
@@ -135,24 +215,89 @@
    "sha256": "92d5a8c176e21d835bd8525c4c41bbb166da3cbc44e5711ea346b75191919faf"
   },
   {
+   "path": "377/_test_cluster.py",
+   "size": 10558,
+   "sha256": "388932cb667b77cbd93f4ba4b9176c96f0700beac4fcd92db2da2030f67d0f46"
+  },
+  {
+   "path": "377/_test_cmd_send.py",
+   "size": 3102,
+   "sha256": "ecf81c2ff891c0bd3b841e3800687416d84064116d4ef25af5e5325965d56812"
+  },
+  {
    "path": "377/_test_custom_cmd.py",
    "size": 11205,
    "sha256": "3396c229022ab916260bc3203c29c6f257b4cdac0153f1752b98b93523f85bb3"
   },
   {
+   "path": "377/_test_diag.py",
+   "size": 13564,
+   "sha256": "af61eceafcf3ced4e64c8c51d8a265821ee7b1ba4b012419b5d1d5fddd0850f9"
+  },
+  {
+   "path": "377/_test_diag_e2e.py",
+   "size": 6495,
+   "sha256": "5614730378b2a58127b47ba54dcf73b5c4e3ecdc10e96f5ce1a59805d3b6bb95"
+  },
+  {
+   "path": "377/_test_diag_layout.py",
+   "size": 7697,
+   "sha256": "a76f4e7d71a1673ee0cb84d6babcfcb4adc699e5ec65f7608b07e50ab918041b"
+  },
+  {
+   "path": "377/_test_diag_ui.py",
+   "size": 14909,
+   "sha256": "cdd0a44b805cd10313bd5dba1ff7a6614f1383a6821e3128effbca934f611f4b"
+  },
+  {
+   "path": "377/_test_drive.py",
+   "size": 12559,
+   "sha256": "3fcda57d05fc9d99917967eda02a7f5d629014a408f05342a1e00f94d573fa72"
+  },
+  {
+   "path": "377/_test_drive_e2e.py",
+   "size": 5156,
+   "sha256": "664b9b7f31dbbfd5be2c31cfdd04b6e255cd6b58a82862d73522aed787b66b2c"
+  },
+  {
+   "path": "377/_test_fastbot.py",
+   "size": 13552,
+   "sha256": "c1414cd68c84e395063bba4811237dcb79bcfc09cb20b3cc95fb5e2cefdd2442"
+  },
+  {
    "path": "377/_test_file_ui.py",
-   "size": 19232,
-   "sha256": "6b0c38afa1eaa53744587c642ca3f64109b27c2bfc36aec9a0a3edcd41e0f41b"
+   "size": 19387,
+   "sha256": "d6a674612357718d6dc8e7a5dc6647786f8e06167129ec66fd838d42cd5e49dc"
   },
   {
    "path": "377/_test_fs_search.py",
-   "size": 13799,
-   "sha256": "b8f109a8b6223338d80d608d9702aa41c2ed830cc176a853885fc3599ea34bdb"
+   "size": 13954,
+   "sha256": "331f2a4d2db9a231c5ae55da10dbc451635e4f328b913efc58fbe3a13e52e6d3"
+  },
+  {
+   "path": "377/_test_h5_rename.py",
+   "size": 6723,
+   "sha256": "ffa7c7583067b6b126a2b70e0b8fedb087000cf90ff954306cfa6a747d2b2b53"
   },
   {
    "path": "377/_test_interaction.py",
-   "size": 20423,
-   "sha256": "d4dced94571f16af44ad5e26fb5423e998e81c8bc1841f8b954b2f0b64d28cd7"
+   "size": 22298,
+   "sha256": "00b380b25627606c9d3731c2d6da6c9e3ef2585777495d6a30e79a242d7ab8d8"
+  },
+  {
+   "path": "377/_test_ls_empty.py",
+   "size": 4244,
+   "sha256": "208e4eec6d0053930a1265efb0e9b765d115613c4afe8e175723ac1030fa5d10"
+  },
+  {
+   "path": "377/_test_monkey.py",
+   "size": 17491,
+   "sha256": "2a7ca6486ab044ae7d489844e6fbec5a71b6ac8dd5d1832375df1a1e779baae4"
+  },
+  {
+   "path": "377/_test_newcmds.py",
+   "size": 5765,
+   "sha256": "678cb64beac92e819a4015932d2da64b1b10a530f255f8f4cd6571ed09daa7e2"
   },
   {
    "path": "377/_test_no_window.py",
@@ -160,24 +305,49 @@
    "sha256": "c1951bea9e167cc2bcfb8b34deb28c80a07de5414e557191468fc43f578972d9"
   },
   {
+   "path": "377/_test_profile.py",
+   "size": 14212,
+   "sha256": "dea0c309adb5b16880736091c42b9afd04320bf9a61294b69ced131d1e626121"
+  },
+  {
    "path": "377/_test_rec_stop.py",
    "size": 3977,
    "sha256": "ba29238dd43dbcccc1d8a2e833699f7b8dcfd12692714b72f3bca7a1b064f3de"
   },
   {
+   "path": "377/_test_run_e2e.py",
+   "size": 6282,
+   "sha256": "c41701071529bb5415f8de62a2529fd8c583cc652d6e5014fb2a9485d7defac2"
+  },
+  {
+   "path": "377/_test_settings_layout.py",
+   "size": 7060,
+   "sha256": "0ee2651d9242af0da6f0cc702546eae592e3b07cb84b2d8135dbba17fb43d946"
+  },
+  {
+   "path": "377/_test_settings_panel.py",
+   "size": 12592,
+   "sha256": "6b900266063ef0f95db8f1a8f5ccadc25b19139a3af945607c7cb52fc47c22f4"
+  },
+  {
    "path": "377/_test_src_route.py",
-   "size": 10652,
-   "sha256": "ef86806f718dc386b56e3f6e2a96c0ec2f77b2cc803fc0856f0565dc09ccc9a9"
+   "size": 11214,
+   "sha256": "3f1ddf5eac38576bb946278de783ab278e0faf11cb1fa1cc17357cc45d70cc70"
   },
   {
    "path": "377/_test_structure.py",
-   "size": 8764,
-   "sha256": "9bf6e3a6f4afbc4253c30ef9f34dbc4491b104be483bfc61b2ad547cc8e37e26"
+   "size": 11008,
+   "sha256": "ec6bafb8a8638f1c7da3730e01af596a2e5bdcefad4be7a6786104648b447e35"
   },
   {
    "path": "377/_test_ui_behavior.py",
-   "size": 69566,
-   "sha256": "c4869da72c3bf0832a7661ec90712cec68395614ed821ab4957e35514b3cddee"
+   "size": 80330,
+   "sha256": "31a38ade807830349c74732f44935e0dd4b45a356ac71a33879b4a04c04815ec"
+  },
+  {
+   "path": "377/_test_ui_compare.py",
+   "size": 8946,
+   "sha256": "7a264502607a56696881c1592ceef19eebe22eba61dce34f752a34bcc32dbb76"
   },
   {
    "path": "377/_test_ux.py",
@@ -186,13 +356,13 @@
   },
   {
    "path": "377/_test_vr_ui.py",
-   "size": 8936,
-   "sha256": "837756153a8deeed1e5f259952c6ab2e7e58aaddf6290aa6d33f3155c526d80f"
+   "size": 9343,
+   "sha256": "de87c564c4aa0c8a8e37e2cbc0e51eada8ec7516c29092c5c10f1dc24d52035c"
   },
   {
    "path": "377/_test_wadb_ui.py",
-   "size": 7174,
-   "sha256": "50aa2deeb2c4246fcec9055fda3030969c27ddd989534f9b4db0e41af83b439d"
+   "size": 7329,
+   "sha256": "63f0b608f344ab85dda299040bfd55131746464ab4aa0f6ac1b55c0105980136"
   },
   {
    "path": "377/_ui_drive.py",
@@ -201,8 +371,8 @@
   },
   {
    "path": "377/_wv2.py",
-   "size": 5038,
-   "sha256": "669e5e729bea575570699675f831f6707dc5ab613d5d8cd8c405edfe3d8f7fb8"
+   "size": 5036,
+   "sha256": "1541e13f4ca89a1396d46463ec347e57d3bfcfc2189ac4cb776849198f58f289"
   },
   {
    "path": "AI_HANDOFF/00_START_HERE.md",
@@ -226,13 +396,18 @@
   },
   {
    "path": "AI_HANDOFF/04_STATUS.md",
-   "size": 6051,
-   "sha256": "611a83eb4776290cf6f5da3052335ae85a7edd52c544e292026630ec74f837d0"
+   "size": 8301,
+   "sha256": "5329f9269bdd390feb5d5aa4d4641a61746008d9c21c6c65a1f2ab160d4cac80"
+  },
+  {
+   "path": "AI_HANDOFF/05_TAKEOVER.md",
+   "size": 25046,
+   "sha256": "a714056d997f3decf17cc32fe212aaaa15a91c2d9521a541b27c709813609ac5"
   },
   {
    "path": "AI_HANDOFF/README.md",
-   "size": 2094,
-   "sha256": "8e6205bf27616b495d6e66fbcbcc7837eeba82807c372e972e7977108b325bbd"
+   "size": 2496,
+   "sha256": "cd2103d7ddfbc2e8722305fbcbdb9e3bca05f3c91b130a212a4d44eb3eae39bf"
   },
   {
    "path": "HANDOFF.md",
@@ -241,33 +416,33 @@
   },
   {
    "path": "_check_build_list.js",
-   "size": 2823,
-   "sha256": "9977c351c54bd4afab83e05755ec015d49b9b8e5d2cc512962225f9c021001fc"
+   "size": 3700,
+   "sha256": "64ad5c357dfea98b8c3db64ba60ba9d533f70ae0aeeb96876a007a5fc579ec1c"
   },
   {
    "path": "_check_features.js",
-   "size": 5565,
-   "sha256": "06d283ad1f5d4e7d3d87999d3544333b6ad5365bb175a382df81030063cb6005"
+   "size": 6057,
+   "sha256": "1f4235287b3e766b9a0344c93652ef0567c057331f3fc33a317f7443d1efca2a"
   },
   {
    "path": "_check_features.json",
-   "size": 44937,
-   "sha256": "fbc4ef3472c1c2cdfc62ac4419da0dbffa058cb90a59f25fc0af04e444fb60e2"
+   "size": 45390,
+   "sha256": "63fcc03c7d9b62c7f17604dd8462ad13d5eb39a2823475a9018c6ad5c5be173d"
   },
   {
    "path": "_cs/Adb.cs",
-   "size": 110526,
-   "sha256": "ec0ff7454372ace03ac4ca3c5e03b1616c6b544239676e5577c69a9eec613ab5"
+   "size": 147786,
+   "sha256": "e6a55d7122588a94e246439beec4461b7157b2eb26ef6fd64f3c35e48eed5057"
   },
   {
    "path": "_cs/AdbCmd.cs",
-   "size": 29916,
-   "sha256": "0605cc6d183fbd4aebc941e9f03911fd5e42a6ca5ed176da71bae5157bdf5532"
+   "size": 31340,
+   "sha256": "cfaebafdf368b267bbf0665639de65aff48c6374879766c5a08c403179cc4884"
   },
   {
    "path": "_cs/ApkCmds.cs",
-   "size": 14234,
-   "sha256": "bc32c4e4a739ef11bdc501469ee4a4004b43e97a68f9461287475259d1aad078"
+   "size": 14173,
+   "sha256": "1626bc7c04dd6b451033322c67c57f54e45d227d45e8d5e3ec6d5a710a549361"
   },
   {
    "path": "_cs/ApkList.cs",
@@ -275,19 +450,34 @@
    "sha256": "ea257617c7c6000134072c3d49832dfdaafea502ba64febc4317ac24568b8b16"
   },
   {
+   "path": "_cs/ApkPush.cs",
+   "size": 31879,
+   "sha256": "af8e008d291adb1944655b0ccd923eaf8d85e12c7c18bb3dcf87ea60b5e8adc9"
+  },
+  {
+   "path": "_cs/AutoTask.cs",
+   "size": 16054,
+   "sha256": "3785830fe2c02ade6983ec7ecd50419ca4f2defb2bead4bc5ef20b9e28b15a22"
+  },
+  {
    "path": "_cs/CarInfo.cs",
-   "size": 9742,
-   "sha256": "56f9724e046cbf10c871c1edba30b692a67290a0e8d680e693b382d2f24673ae"
+   "size": 14101,
+   "sha256": "23b1a89f2855d59797976bea49ab3cde7b8e3fdf853cbe8994349c5f2073c99b"
+  },
+  {
+   "path": "_cs/Cluster.cs",
+   "size": 52172,
+   "sha256": "720140c09b3db9cec631e8f4f4def4d6b597cd6f508812832655f84610dbcb40"
   },
   {
    "path": "_cs/CmdRegistry.cs",
-   "size": 20704,
-   "sha256": "63bbcf22f71fd3d63d25cc918c69924c189cefd2c7379377dc3adce3018a73d9"
+   "size": 32007,
+   "sha256": "1114ad2e9b30ed9e70c2ead295cfe7b72f2c7a166f83f7183aff207f6585808c"
   },
   {
    "path": "_cs/Common.cs",
-   "size": 6086,
-   "sha256": "2ff647233644c43dda9c465e1a932d52ca538f4d7af6f6bd01afd79523481188"
+   "size": 6914,
+   "sha256": "2c77a2656b4d20a1f7f0ad3be876854c2493d1403d03705a2a2af95905e40dcc"
   },
   {
    "path": "_cs/CustomStore.cs",
@@ -296,18 +486,23 @@
   },
   {
    "path": "_cs/DeviceWatcher.cs",
-   "size": 24165,
-   "sha256": "c078c2d5b14f78505a12c9469b66d180fd6a105017d6328a5ed5e698cf4339cf"
+   "size": 24826,
+   "sha256": "fd545cfcc04bc99af7ffdd43fb039e0e0b35c8e01aeea1197e14ca37c4ef2288"
+  },
+  {
+   "path": "_cs/Diag.cs",
+   "size": 19097,
+   "sha256": "9a1338d480a7f8d8e8c079bc92c352ee93bffbf02df2e77988e24e9073deedab"
   },
   {
    "path": "_cs/Embed.cs",
-   "size": 13416,
-   "sha256": "dc3b83b48bd1f50e9593e8fb9d6fedaa75b41079541c32a3f579aced51bbb80a"
+   "size": 15301,
+   "sha256": "3d369975e0c3cb9ebcebd08ef7f74bc9c1c67dd987018b661cf99624d369b931"
   },
   {
    "path": "_cs/Env.cs",
-   "size": 12708,
-   "sha256": "7b6b6db84f48af978207673de09f904538f4910be42d4ddd81b46b9ad5a7988c"
+   "size": 13152,
+   "sha256": "8867c27d4682a2626488ec58dcc6dba6de9104fca107a4d061f0f3ad4ea8c22c"
   },
   {
    "path": "_cs/Ffmpeg.cs",
@@ -316,8 +511,8 @@
   },
   {
    "path": "_cs/FileBrowser.cs",
-   "size": 43284,
-   "sha256": "2f686e878b1f44c93fe0ca990fed2d097e5ea7b3fadde545df2253f7f95d9e6c"
+   "size": 42911,
+   "sha256": "e4b644e6c3ea85b374b9983dc94167f72a39fe0096874712fda93508b4eafbe0"
   },
   {
    "path": "_cs/GuiEntry.cs",
@@ -326,18 +521,13 @@
   },
   {
    "path": "_cs/GuiHeadless.cs",
-   "size": 10701,
-   "sha256": "8e87cc7cf6c13826dd8681cba14e4035c19b2edf6cd2ebffe95d5fa43c8881e6"
-  },
-  {
-   "path": "_cs/GuiMain.cs",
-   "size": 43277,
-   "sha256": "884513eafe14bdf118c4362a6b886e63b8440a62cf7e2cf043419ac5af23f612"
+   "size": 10915,
+   "sha256": "3e855f2198110e86bedbe9b90bde977caf58ca1b84ca677f60c0cad88d586ef6"
   },
   {
    "path": "_cs/GuiSelfCheck.cs",
-   "size": 13243,
-   "sha256": "7ffdee3157f1f19efdb0031b39df7ed8c0de9e5a48e3b619e996370dd268bc0a"
+   "size": 15902,
+   "sha256": "0263a5c4653e27d4b4c9819b3b0b157ce2804653849b36d08a3db3e290a90f83"
   },
   {
    "path": "_cs/GuiSink.cs",
@@ -346,33 +536,43 @@
   },
   {
    "path": "_cs/GuiWeb.cs",
-   "size": 201368,
-   "sha256": "816eadb7f96d5d84321980a5159e5fea1d8ae457b9a184bfc7de39a9008155c8"
+   "size": 382553,
+   "sha256": "b692ab71a5e3d46edf1ad07933c3555b1798b2be5ccfe4432880670ebf7a7e92"
   },
   {
    "path": "_cs/Hdc.cs",
-   "size": 9943,
-   "sha256": "fb376d26ecd2f45aa6468a1f6282e35cd451ad35e211ee74260bc0e9407dc44b"
+   "size": 9584,
+   "sha256": "8a298b521a1adc33291c8c6d626cb718efa2c0eac7278e7d2759e64cbda8c5ab"
+  },
+  {
+   "path": "_cs/HeapDump.cs",
+   "size": 15460,
+   "sha256": "81aa025c433b62a36afac15db8f614ca66fee94a89a2e4587bc3c3fc4f652a75"
   },
   {
    "path": "_cs/LineEdit.cs",
-   "size": 28942,
-   "sha256": "acfddf55f105ce62c657e0cf62380f447c7d8df6e4b07c9cb1a40e852a66ba42"
+   "size": 29390,
+   "sha256": "3841122fd191d9fd80dfe772aa48d89f75508ea861899d8ee3c726eb2c26b2a8"
+  },
+  {
+   "path": "_cs/MapCmds.cs",
+   "size": 30353,
+   "sha256": "ef4dc11ed35bdad0b96fcbb4760bdffc6ac470e5b1048e57504249c017ca578f"
   },
   {
    "path": "_cs/NetSim.cs",
-   "size": 15976,
-   "sha256": "cd729ca58031e2e373f897bd1c9b724557fac004391cf8061db256dba8df3c89"
+   "size": 23336,
+   "sha256": "4e85c60dbc719a3be3c08214613f1165223efb07f23de4c94d10b449c28b12e4"
   },
   {
    "path": "_cs/PkgVer.cs",
-   "size": 49425,
-   "sha256": "ecdf6cd75e0acbed9cf82de96221c917f24cd29993bd8b7a9234db30ddd2ff97"
+   "size": 52488,
+   "sha256": "0b4f41fe666865f06ad1654aed09390eafc7a5450b2df1b580204f0ffce748a9"
   },
   {
    "path": "_cs/Prefix.cs",
-   "size": 55164,
-   "sha256": "f2a59eff7ec2e1f883ac6923e73569ded6c1bca9e29fc7bca2752fdc80ca31fb"
+   "size": 62577,
+   "sha256": "b8ae58b1e86e3c8f5b402d3768277a980126345f7484e034f4586f18d6f53614"
   },
   {
    "path": "_cs/Probe.cs",
@@ -381,23 +581,23 @@
   },
   {
    "path": "_cs/Profile.cs",
-   "size": 14089,
-   "sha256": "d2ee1c4106f14dc614a0b2db477b76280011aa2fefe008096bea30dfdfba0fd6"
+   "size": 19650,
+   "sha256": "c848f158e81a2a3defc5d1feaa5d188a5fd0ded2cb1e5c3efa1d400d91955b07"
   },
   {
    "path": "_cs/Program.cs",
-   "size": 77795,
-   "sha256": "575521c334c102818530552ee1fa1dc997a1c3b0399d7d01f677ef0e294ec00c"
+   "size": 96145,
+   "sha256": "a960a4c333b40468273cf34bea2347046cc1756dcb6966c5614cbea5804b07cf"
   },
   {
    "path": "_cs/Reconnect.cs",
-   "size": 48550,
-   "sha256": "cfb9f264f511eacb044aba12772d9106a773a48d4966f4f101439c05cfb93304"
+   "size": 64022,
+   "sha256": "c5c33f8490f18f641d561eef26f42beec7afa934172fa90ab0fc62b2d1911098"
   },
   {
    "path": "_cs/Render.cs",
-   "size": 108098,
-   "sha256": "e23fe4d6f401edc64c9eec2ad33df454ec0a32398a20d651f522d07593f7260f"
+   "size": 109888,
+   "sha256": "76861f8bc7464c63d79fd8ea0a38b7ba467d20a1bc85b6ac2551766576a7b5cb"
   },
   {
    "path": "_cs/Root.cs",
@@ -406,18 +606,18 @@
   },
   {
    "path": "_cs/Scrcpy.cs",
-   "size": 35352,
-   "sha256": "8c88fb0f8f0e3885208b98782c9e656acd6c86a76884292655826ea00c91d767"
+   "size": 41904,
+   "sha256": "5c340fbbacdc9bcbeb2ebf591b1f1c43307a87600922514e3e4d09cca940d86f"
   },
   {
    "path": "_cs/Send.cs",
-   "size": 17934,
-   "sha256": "a6ba1b21a1fe3c977b022897d0c78fbc1e5e0df584d364149a4c5905c17e5d0d"
+   "size": 18870,
+   "sha256": "d5f46e705e24e4ba447be8ba24a1683dfd7569b4928fd1847ef5a3b233e07744"
   },
   {
    "path": "_cs/TaskCmds.cs",
-   "size": 109488,
-   "sha256": "b9ecccb9da8945ebc7d919a64d3f63d139e4f7bd0b083dde376ca13c62dda34f"
+   "size": 126648,
+   "sha256": "f02fe480734d0ce6bc88f41110ef11d9ede8a65384bd8a7ef4c76ae44704b241"
   },
   {
    "path": "_cs/Tbox.cs",
@@ -425,19 +625,24 @@
    "sha256": "2c53c904be5f0f8c4d7e69e840fe6470c512cf958b36fabb9ac912add239855b"
   },
   {
+   "path": "_cs/Top5.cs",
+   "size": 10820,
+   "sha256": "962640fae53f4e88d32c4bb3d8fe2aed67239db6fe3a3576325bf586e06e771c"
+  },
+  {
    "path": "_cs/Voice.cs",
-   "size": 44139,
-   "sha256": "436ae301455d3596f4373b0b9e9eefccbda4519ee8f409daca69f4e716aec860"
+   "size": 57425,
+   "sha256": "2aa36a876a4f4bf12852c95d50ce4b67bafe069ef3839090e95386f526c96f8c"
   },
   {
    "path": "_cs/Wireless.cs",
-   "size": 12999,
-   "sha256": "a33b8aed80b20c4c33abf44ed064489d729468788cd126302d70b82a0ff51642"
+   "size": 24448,
+   "sha256": "81767da7f1a4189fc90762b5cf054a9be1a86e99563a2282e66b84006c173317"
   },
   {
    "path": "_cs/build.bat",
-   "size": 5226,
-   "sha256": "443d1222d4c47a2bcfade5c89633b2e079fa3148e2e8e649c82cf7ce38124806"
+   "size": 5663,
+   "sha256": "10632c476110bcdc7ada2adb3feb0afba528e9192e2b1c68f7706b8a8dbe0a68"
   },
   {
    "path": "_cs/console_input_test/README.md",
@@ -496,18 +701,18 @@
   },
   {
    "path": "adb_log_gui/adb_log_export.ini",
-   "size": 8329,
-   "sha256": "8ccfeabac0bdaecf8a953bd65833b2895ae96aefb791a8373ff3f653d43f3afe"
+   "size": 8480,
+   "sha256": "df450b1d2e84ee0f0b8757cbdf32b61b888fea163b8c9a2909ef9536ad1ee988"
   },
   {
    "path": "adb_log_gui/build_gui.bat",
-   "size": 12892,
-   "sha256": "b1d0a29e46ee073525a7de2fc0466e8a39f25b7ba0f6b5aa281ec1d5dadb5f32"
+   "size": 18572,
+   "sha256": "f230f3e2300c94a39d0e675a129252553a80fe76ef03452ebcbc814e36682386"
   },
   {
    "path": "adb_log_gui/cmds.ini",
-   "size": 22381,
-   "sha256": "3d1aa8753639cd694428c525cbfa89910d26365a9c25ed4db6bbf9983997e385"
+   "size": 22023,
+   "sha256": "d661051201b64d459c06379268e4715b160c63b9a1ccc9c9d53640a01ae6070a"
   },
   {
    "path": "adb_log_gui/make_min.bat",
@@ -516,13 +721,13 @@
   },
   {
    "path": "adb_log_gui/webview2/ui.html",
-   "size": 859056,
-   "sha256": "86906d4bbdd3be34426da1dccd338b981413f53c6dbbfe01cdca279e7385ce8c"
+   "size": 1435783,
+   "sha256": "8d69a020c72df522cd89e5588cd8ff15f8942aba617377464ff50135b31cda51"
   },
   {
    "path": "cmds.ini",
-   "size": 22381,
-   "sha256": "3d1aa8753639cd694428c525cbfa89910d26365a9c25ed4db6bbf9983997e385"
+   "size": 22023,
+   "sha256": "d661051201b64d459c06379268e4715b160c63b9a1ccc9c9d53640a01ae6070a"
   },
   {
    "path": "docs/ACCENT-CONTRAST.md",
@@ -540,6 +745,41 @@
    "sha256": "c44d175373244e25c5eaced4b413e5220525d0ceaef4df4829a70dbd1473428f"
   },
   {
+   "path": "docs/BUG-20261128-FULLSCREEN-OVERFLOW.md",
+   "size": 6528,
+   "sha256": "5b5f628e9d3092be8ceb1a3260a567889c3d1c9501f242cadea8de71efd169e0"
+  },
+  {
+   "path": "docs/BUG-20261128-MULTIMON-FULLSCREEN.md",
+   "size": 3922,
+   "sha256": "fb11eeb4c8f2d5c49712bb6cdac77b7adc0a19531d930e457a34ce8e816a08d1"
+  },
+  {
+   "path": "docs/BUG-20261128-NETSIM-NOT-WORKING.md",
+   "size": 4619,
+   "sha256": "4cbae750a7fe70eb7438f7ea8ae36a19213d4c7b709a89d41fde9bbab06ba72f"
+  },
+  {
+   "path": "docs/BUG-20261128-THEME-CMD.md",
+   "size": 4026,
+   "sha256": "02a586a3048cd00f46721f92f891b8f8c1bfd8a99cc1a028e314e6922b81bd84"
+  },
+  {
+   "path": "docs/BUG-20261201-MEM-LEAK.md",
+   "size": 8915,
+   "sha256": "9fb3ec300048e4e2f45a279ad1e271e3b4b63e2b7a95111788bca2b1a1059d4b"
+  },
+  {
+   "path": "docs/BUG-20261201-NETSIM-CHAIN.md",
+   "size": 5324,
+   "sha256": "b29b954dedb5b9ca860317bc631a3c9fb75617f6b7de5520760f681794baa094"
+  },
+  {
+   "path": "docs/BUGS-20261127-REVIEW.md",
+   "size": 5248,
+   "sha256": "c6ab2991c2f1ee69cde7303c485b677d8388a4fc558cfafcc9e4e34b48c3c8c6"
+  },
+  {
    "path": "docs/COMPONENT-STATES.preview.html",
    "size": 90767,
    "sha256": "9a375c327d5858c51f2ce644300f62ed8870605977c582f5cdae7daa621c4c26"
@@ -555,9 +795,19 @@
    "sha256": "2e850722f4c41b8ea5208cfffa6838e8abed83f46fe423c964b8249cd95cf96b"
   },
   {
+   "path": "docs/DIAG-PLAN-20261127.md",
+   "size": 6549,
+   "sha256": "78926d3a9793609c4579d4a0024321b4b9b5bdb3104c9eabbb6836259ceca0d1"
+  },
+  {
+   "path": "docs/FEAT-20261201-H5-RENAME.md",
+   "size": 4896,
+   "sha256": "a895e05b8c0700b80cdc087990f89edbf39e121bb21cf44e5f91f2425a618f52"
+  },
+  {
    "path": "docs/FUNCTION-INVARIANTS.md",
-   "size": 5425,
-   "sha256": "77c186806194854c6f46823607c45e1db0881d376b92c9daed6ad675ae3853c9"
+   "size": 9008,
+   "sha256": "19b340789231861c264b5533bb2c14d70a5eaa1f73417a63b3d956ee62cfcf26"
   },
   {
    "path": "docs/GITHUB-落地指引.md",
@@ -565,9 +815,34 @@
    "sha256": "28fa836070e2cfcbcfa8febe90b5ace3915a26d7979ce5a55b5cc01f4bb02329"
   },
   {
+   "path": "docs/GLASS-LAYERING-EDGE.md",
+   "size": 4056,
+   "sha256": "a395d44165b41d0485c5235beb24872dd4f98a7caa4236c11b99c6592df1cc33"
+  },
+  {
+   "path": "docs/HMI-GLASS-DESIGN.md",
+   "size": 8169,
+   "sha256": "3d346d456586362b259fff415d0a0fdb6abefc5763ba635214a3c28faabc26a1"
+  },
+  {
    "path": "docs/INVARIANT-DIFF.md",
-   "size": 6954,
-   "sha256": "f96a06699c7763481e1815e23518ca57be96ea42f126e2cf11e6e62de35490f1"
+   "size": 7856,
+   "sha256": "0dd2d7ab701ac364771d8f7938cfe754c2adf3c6f9313b0af9df348c7ccb2983"
+  },
+  {
+   "path": "docs/PLAN-THEME-LAYERING.md",
+   "size": 7767,
+   "sha256": "88b27645d8644aaca95bb6ac274d71d526dd62307710118ad4e959849d22616f"
+  },
+  {
+   "path": "docs/REFACTOR-20261202-CODE-REVIEW.md",
+   "size": 16257,
+   "sha256": "012af01ef73c16e6b763bde7d89f66a5c71d4c87b470b10ef9a70af1d34b97af"
+  },
+  {
+   "path": "docs/REQ-20261127.md",
+   "size": 10415,
+   "sha256": "44fbf8534d3e98a9d0d56819409d24d2626c23b698960b7b2efbb5438a517b83"
   },
   {
    "path": "docs/RESKIN-FINAL-REPORT.md",
@@ -580,9 +855,44 @@
    "sha256": "c280cfeb454e9400b490bc76e397d0af3c250bf56189f72f97b0c4f91b955d9e"
   },
   {
+   "path": "docs/TERMINAL-AUDIT-20261127.md",
+   "size": 6010,
+   "sha256": "d5ebabaa5cb59c32908cc8bbd9d03ab52a6d6c9283af2f7fe4b787d4339bd4bc"
+  },
+  {
+   "path": "docs/TEXT-EDITOR-NPP-GAP.md",
+   "size": 5708,
+   "sha256": "41f904ec9ec7a9ccdf6601541a8e2f71a31f7d076721c5ba0d3dbf72623f03cf"
+  },
+  {
+   "path": "docs/THEME-LAYERING-EDGE.md",
+   "size": 6476,
+   "sha256": "2f296c361c738c75363a2d40c99d840fa2489b28ebe926c56496b060ddb3b304"
+  },
+  {
+   "path": "docs/UI-DEFECTS-20261126.md",
+   "size": 7678,
+   "sha256": "b9066951b427186b1b8315774b73504afea16dc8fcd36a613be01b4dab2adf9c"
+  },
+  {
+   "path": "docs/UI-DEFECTS-20261127.md",
+   "size": 28143,
+   "sha256": "36b98361400801ec9b65f0702a77c8453630e128c31bf183bfcd1e6564753503"
+  },
+  {
    "path": "docs/UI-RESKIN-INVENTORY.md",
    "size": 43748,
    "sha256": "90e8ab75276f75d9402a27d750a9a9a8452e11d465ed1ef0b8c47f1d27c9ed3d"
+  },
+  {
+   "path": "docs/UI-SPEC-CONFIRM-DIALOG.md",
+   "size": 4813,
+   "sha256": "23939bfc66a60e3f65cca871180ca5bb0ea985ab84970144da6e6fedfdfab8fa"
+  },
+  {
+   "path": "docs/UI-SPEC-EXPORT-PATH.md",
+   "size": 5678,
+   "sha256": "a11b0367a177aa5a8e0a8027e5f016e4fbfc935b734e60ee3a5a926cc9687000"
   },
   {
    "path": "docs/UI-UE走查_20261116.md",
@@ -590,9 +900,14 @@
    "sha256": "17bba5016b7bc5affe855e97ae836babde4ef559420c8a5cb9a6f06ab3f65a5d"
   },
   {
+   "path": "docs/WHITEBOX-20261126.md",
+   "size": 5064,
+   "sha256": "1c10c9e8cfef239581701fa31695480612ad1a9a0b6ea2c16e70ecdfb0bb9278"
+  },
+  {
    "path": "docs/代码导读.md",
-   "size": 21468,
-   "sha256": "84f85eeb1042271292833d963f86640f33baa418dcb448da341d177b14f31be1"
+   "size": 21633,
+   "sha256": "debacdb4065844fd6938dc179eef307845b9f46ec69cb6aad5938ee3d15e9c31"
   },
   {
    "path": "docs/功能清单.md",
@@ -640,6 +955,16 @@
    "sha256": "bccc4811732e14dcde5fa0cec215d30899662ff1fa87453bd4f4f3eb13d03e66"
   },
   {
+   "path": "docs/缺陷清单_20261128.md",
+   "size": 8602,
+   "sha256": "421dceb9ff0a61683204d02dbb177f9066b951b82dac0b07650b94bd74ba75fc"
+  },
+  {
+   "path": "docs/门禁耗时优化方法与经验.md",
+   "size": 10813,
+   "sha256": "e9bfa98e37210165706fce474c186a2404901b68ee9fe98a30c425250868842c"
+  },
+  {
    "path": "docs/项目规则.md",
    "size": 4425,
    "sha256": "3a236ce8cfa9ec16b905ece068a19b56fc4a3023249305e2965e9c59a04b8cdc"
@@ -651,8 +976,8 @@
   },
   {
    "path": "verify_all.py",
-   "size": 11625,
-   "sha256": "c2e21a080d7f712610329c4ea28a6019ec4cd00d6eb0e435458cce996d558ada"
+   "size": 16714,
+   "sha256": "a36a51b67790367c0b9e7fa452fcc73227da3e5a3230ff8f54ddca9288353548"
   }
  ]
 }

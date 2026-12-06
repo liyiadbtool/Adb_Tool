@@ -645,6 +645,27 @@ namespace AdbLogExport
             return s.Replace("'", "").Replace("`", "").Replace("$(", "");
         }
 
+        // 2026-12-02（代码规范审查 P1）：安全阀改成前缀白名单 ——
+        // 必须真的在 /system、/product、/vendor 之下，且路径里不许有 ".."。
+        private static bool UnderSysPartition(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return false;
+            if (dir.IndexOf("..", StringComparison.Ordinal) >= 0) return false;
+            string[] roots = new string[] { "/system/", "/product/", "/vendor/" };
+            for (int i = 0; i < roots.Length; i++)
+            {
+                if (dir.StartsWith(roots[i], StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        // 设备 shell 单引号转义：'abc' → 'a'\''bc'（dir 来自设备回读，属不可信输入）
+        private static string VrQ(string s)
+        {
+            if (s == null) return "''";
+            return "'" + s.Replace("'", "'\\''") + "'";
+        }
+
         // ==================== 八、版本号 ====================
         // 原工具用的是 Windows 的 findstr，把设备命令当本地命令跑了 —— 这里改成设备侧 grep
         private static void VrVersion()
@@ -839,11 +860,10 @@ namespace AdbLogExport
             string dir = apkPath.Substring(0, slash);
 
             // 安全阀：只允许删系统应用目录，别的地方一律拒绝。
-            // 万一 pm path 返回了奇怪的东西（比如 /data/app/...），
-            // 硬删会破坏用户数据。这里保守拦住。
-            if (dir.IndexOf("/system/", StringComparison.Ordinal) < 0
-                && dir.IndexOf("/product/", StringComparison.Ordinal) < 0
-                && dir.IndexOf("/vendor/", StringComparison.Ordinal) < 0)
+            // 2026-12-02（代码规范审查 P1）：原来用 IndexOf("/system/") 判断子串，
+            // "/data/system/xxx" 这种路径也能混过去；改成按前缀白名单判断，
+            // 并禁止路径里出现 ".."（否则 /system/../../data 能逃出白名单）。
+            if (!UnderSysPartition(dir))
             {
                 Fail("解析到的目录不在系统分区，已拒绝删除：" + dir);
                 Hint("  出于安全考虑，只允许删除 /system、/product、/vendor 下的应用目录");
@@ -854,7 +874,7 @@ namespace AdbLogExport
             // 先把目录内容列出来 —— 用户要求不做二次确认，
             // 那至少让输出里能看到"删的是什么"，事后能追溯。
             o = ""; e = "";
-            ShellCall(CUR, "ls -la " + dir + " 2>&1", out o, out e);
+            ShellCall(CUR, "ls -la " + VrQ(dir) + " 2>&1", out o, out e);
             string listing = (o + e).Trim();
             if (listing.Length > 0)
             {
@@ -867,7 +887,7 @@ namespace AdbLogExport
             // ⑥ rm -rf
             Info("⑥ 删除：" + dir);
             o = ""; e = "";
-            rc = ShellCall(CUR, "rm -rf " + dir, out o, out e);
+            rc = ShellCall(CUR, "rm -rf " + VrQ(dir), out o, out e);
             string rmerr = (o + e).Trim();
             if (rmerr.Length > 0) Warn("  " + FirstLine(rmerr));
 

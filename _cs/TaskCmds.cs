@@ -914,28 +914,12 @@ namespace AdbLogExport
             argv.Add("screencap");
             argv.Add("-p");
 
-            string serial = "";
-            if (!string.IsNullOrEmpty(SERIAL) && SERIAL_OK) serial = SERIAL;
-            else serial = DEVID;
-
             Echo("shot", "screencap -p  →  " + file);
 
-            ProcessStartInfo psi = new ProcessStartInfo();
-            psi.FileName = ADB;
-            psi.UseShellExecute = false;
-            psi.CreateNoWindow = true;
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            psi.RedirectStandardInput = true;
-
-            // 手动拼参数（.NET Framework 没有 ArgumentList）
-            StringBuilder args = new StringBuilder();
-            if (serial.Length > 0) args.Append(" -s ").Append(serial);
-            for (int i = 0; i < argv.Count; i++)
-            {
-                args.Append(' ').Append(argv[i]);
-            }
-            psi.Arguments = args.ToString();
+            // 2026-12-02（P1-2）：原来在这里自己拼 ProcessStartInfo —— -s 后直接接
+            // serial 没转义、也不走 BuildPsi 的全局命令/在线判定。改成复用统一入口，
+            // 参数转义与 -s 锁定规则只留一份。
+            ProcessStartInfo psi = BuildPsi(argv);
 
             bool ok = false;
             string errText = "";

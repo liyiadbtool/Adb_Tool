@@ -229,7 +229,19 @@ namespace AdbLogExport
             try
             {
                 int pc = 0;
-                try { pc = System.Diagnostics.Process.GetProcesses().Length; } catch { }
+                try
+                {
+                    // 2026-12-02（代码规范审查 P1）：Process.GetProcesses() 返回的每个对象
+                    // 都持有一个内核句柄，只取 Length 就丢会漏掉满机进程数；数完统一释放。
+                    System.Diagnostics.Process[] all = System.Diagnostics.Process.GetProcesses();
+                    pc = all.Length;
+                    for (int i = 0; i < all.Length; i++)
+                    {
+                        try { all[i].Dispose(); } catch { }
+                    }
+                }
+                catch { }
+
                 if (pc > 0) list.Add(new Row("进程数", pc + " 个"));
             }
             catch { }

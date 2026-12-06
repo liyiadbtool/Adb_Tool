@@ -212,6 +212,12 @@ namespace AdbLogExport
             StringBuilder cmd = new StringBuilder();
             for (int i = 0; i < targets.Count; i++)
             {
+                // 2026-12-02（代码规范审查 P1-R9）：包名进 shell 前校验，非法名跳过并记一笔
+                if (!SafePkgName(targets[i].Pkg))
+                {
+                    notes.Add("跳过非法包名：" + targets[i].Pkg);
+                    continue;
+                }
                 cmd.Append("echo '##PKG:");
                 cmd.Append(targets[i].Pkg);
                 cmd.Append("'; ");
@@ -368,10 +374,14 @@ namespace AdbLogExport
                 if (rows[r].Pid.Length == 0 && rows[r].Pkg.Length > 0) missing.Add(rows[r]);
             if (missing.Count == 0) return;
 
+            // 2026-12-02（代码规范审查 P1-R9）：包名进 shell 前先校验，非法名跳过
             StringBuilder cmd = new StringBuilder();
             for (int i = 0; i < missing.Count; i++)
+            {
+                if (!SafePkgName(missing[i].Pkg)) continue;
                 cmd.Append("echo \"@").Append(missing[i].Pkg).Append(" $(pidof ")
                    .Append(missing[i].Pkg).Append(" 2>/dev/null)\"; ");
+            }
 
             string po = "";
             string pe = "";
@@ -1101,7 +1111,8 @@ namespace AdbLogExport
         {
             string o = "";
             string e = "";
-            int rc = ShellCall(CUR, "pm path " + pkg + " 2>/dev/null", out o, out e);
+            if (!SafePkgName(pkg)) return "";
+            int rc = ShellCall(CUR, "pm path '" + pkg + "' 2>/dev/null", out o, out e);
             string all = (o + e).Trim();
             if (rc == 0 && all.StartsWith("package:", StringComparison.Ordinal))
                 return all.Substring("package:".Length).Trim();
@@ -1297,6 +1308,18 @@ namespace AdbLogExport
         {
             return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
                 || (c >= '0' && c <= '9') || c == '_' || c == '.';
+        }
+
+        // 2026-12-02（代码规范审查 P1-R9）：包名要拼进设备 shell，只接受
+        // [A-Za-z0-9_.]；空格、引号、分号、$ 一律拒绝 —— 宁可不查，也不拼。
+        internal static bool SafePkgName(string pkg)
+        {
+            if (string.IsNullOrEmpty(pkg)) return false;
+            for (int i = 0; i < pkg.Length; i++)
+            {
+                if (!IsPkgChar(pkg[i])) return false;
+            }
+            return true;
         }
 
         private static bool IsAllDigits(string s)

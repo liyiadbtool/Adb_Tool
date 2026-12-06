@@ -501,6 +501,28 @@ namespace AdbLogExport
             return 0;
         }
 
+        // 2026-12-02（P1-5）：上传/下载原来各写一遍 ProcessStartInfo 拼装，而且设备端命令
+        // 没做 shell 引号 —— devTarget 带空格时 `cat > /sdcard/a b` 会被切成两段；
+        // 手写的 `Replace("\"", "\\\"")` 是 argv 规则，管不了设备侧 shell。
+        // 现在收成一份：路径先 ShQuote（设备 shell 规则），整条命令再 Util.QuoteArg（argv 规则）。
+        private static ProcessStartInfo BuildFsPsi(string op, string devCmd, bool needStdin)
+        {
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = ADB;
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            if (needStdin) psi.RedirectStandardInput = true;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+
+            string serial = (!string.IsNullOrEmpty(SERIAL) && SERIAL_OK) ? SERIAL : DEVID;
+            StringBuilder sb = new StringBuilder();
+            if (serial.Length > 0) sb.Append("-s ").Append(Util.QuoteArg(serial)).Append(' ');
+            sb.Append(op).Append(' ').Append(Util.QuoteArg(devCmd));
+            psi.Arguments = sb.ToString();
+            return psi;
+        }
+
         // 电脑 -> 设备（单文件流式）。progress(sent, total)
         internal static bool FsCopyUpStream(string localFile, string devTarget, long total,
                                             Action<long, long> progress, out string err)
@@ -508,19 +530,7 @@ namespace AdbLogExport
             err = "";
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = ADB;
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardInput = true;
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
-
-                string serial = (!string.IsNullOrEmpty(SERIAL) && SERIAL_OK) ? SERIAL : DEVID;
-                StringBuilder args = new StringBuilder();
-                if (serial.Length > 0) args.Append(" -s ").Append(serial);
-                args.Append(" exec-in \"cat > ").Append(devTarget.Replace("\"", "\\\"")).Append("\"");
-                psi.Arguments = args.ToString();
+                ProcessStartInfo psi = BuildFsPsi("exec-in", "cat > " + ShQuote(devTarget), true);
 
                 using (Process p = new Process())
                 {
@@ -574,18 +584,7 @@ namespace AdbLogExport
             err = "";
             try
             {
-                ProcessStartInfo psi = new ProcessStartInfo();
-                psi.FileName = ADB;
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
-
-                string serial = (!string.IsNullOrEmpty(SERIAL) && SERIAL_OK) ? SERIAL : DEVID;
-                StringBuilder args = new StringBuilder();
-                if (serial.Length > 0) args.Append(" -s ").Append(serial);
-                args.Append(" exec-out \"cat ").Append(devSrc.Replace("\"", "\\\"")).Append("\"");
-                psi.Arguments = args.ToString();
+                ProcessStartInfo psi = BuildFsPsi("exec-out", "cat " + ShQuote(devSrc), false);
 
                 using (Process p = new Process())
                 {

@@ -56,6 +56,11 @@
       if (i1 && i1.textContent.trim()) parts.push(i1.textContent.trim());
       if (i2 && i2.textContent.trim()) parts.push(i2.textContent.trim());
       if (i3 && i3.textContent.trim()) parts.push(i3.textContent.trim());
+      /* 2026-11-27（D17）：无线调试已并进这个面板（顶栏少了一个点），
+         所以「已连无线」这件事必须在这个 tooltip 里说清楚，否则用户找不到入口。 */
+      var wbBtn = $('wadb-btn');
+      if (wbBtn && wbBtn.classList.contains('on') && typeof _wadbIp !== 'undefined' && _wadbIp)
+        parts.push('无线 ' + _wadbIp);
       return parts.length ? ('设备：' + parts.join(' · ')) : '设备未连接';
     }
     return el.title || '';
@@ -218,8 +223,20 @@
         if (typeof toast === 'function') toast('这个输入框的上一条指令还在执行，请稍候');
         return;
       }
-      _txQ[slot] = { lines: lines, i: 0 };
-      txNext(slot);
+      /* 2026-11-27（终端第 2 批）：原来是"回车即连环执行"，
+         粘贴一段日志就会批量跑掉。改成先确认一次。 */
+      var _start = function () { _txQ[slot] = { lines: lines, i: 0 }; txNext(slot); };
+      if (typeof confirmBox === 'function') {
+        confirmBox({
+          title: '执行多条命令',
+          text: '这次提交包含 ' + lines.length + ' 条命令',
+          sub: '将按顺序逐条执行，可点停止中断',
+          okText: '全部执行',
+          onOk: _start
+        });
+        return;
+      }
+      _start();
     };
 
     if (typeof origEnd === 'function') {
@@ -286,6 +303,11 @@
   /* ===================== §4 输出区：点空白切换 ===================== */
 
   // 展开态点表头空白 = 收起；按钮/列标题上的点击不拦。
+  /* 2026-11-22（第 18 批 A7）：反馈区折叠态持久化。
+     诊断卡的折叠会存 localStorage（diagLoadFold），这里保持同样行为 ——
+     否则两个"可折叠区域"一个记得住一个记不住，用户会觉得随机。 */
+  var FB_FOLD_KEY = 'fb_folded_v1';
+
   window.fbHeadToggle = function (ev) {
     if (ev) {
       var t = ev.target;
@@ -294,7 +316,20 @@
       ev.preventDefault();
     }
     if (typeof window.collapseFeed === 'function') window.collapseFeed();
+    // 记下折叠态（collapseFeed 是切换语义，所以翻转当前记录）
+    try {
+      var cur = localStorage.getItem(FB_FOLD_KEY) === '1';
+      localStorage.setItem(FB_FOLD_KEY, cur ? '0' : '1');
+    } catch(e){}
   };
+
+  // 启动时恢复折叠态
+  try {
+    if (localStorage.getItem(FB_FOLD_KEY) === '1'
+        && typeof window.collapseFeed === 'function'){
+      window.collapseFeed();
+    }
+  } catch(e){ }
 
   /* ===================== §5 启动 ===================== */
 
